@@ -1,0 +1,79 @@
+# SmartPDF – Delivery Plan
+
+Each phase is delivered on its own branch named `feature/phase-<n>-<slug>`, branched from the
+previous phase's branch, and ships with:
+
+1. Working code + tests (green `pytest` / `npm test`).
+2. An interactive HTML diagram at `docs/diagrams/phase-<n>-<slug>.html`.
+3. An updated status row in this file.
+
+See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
+
+## Phase overview
+
+| Phase | Branch | Goal | Requirements | Status |
+|---|---|---|---|---|
+| 0 | `feature/phase-0-foundation` | Requirements, plan, CLAUDE.md, skills, agents, architecture diagram | – | ✅ Done |
+| 1 | `feature/phase-1-backend-upload` | FastAPI scaffold, config, error envelope, health, PDF upload → S3, document CRUD | FR-01, FR-07 | ⏳ Next |
+| 2 | `feature/phase-2-document-processing` | Bedrock KB ingestion job, status polling, job serialisation | FR-02 | Planned |
+| 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | Planned |
+| 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | Planned |
+| 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | Planned |
+| 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | Planned |
+
+## Phase details
+
+### Phase 0 – Foundation
+- `docs/REQUIREMENTS.md`, `docs/PLAN.md`, `CLAUDE.md`.
+- `.claude/skills/` – phase workflow, diagram, FastAPI endpoint, Bedrock RAG, React component.
+- `.claude/agents/` – backend, frontend, AWS/Bedrock architect, test engineer, reviewer.
+- Diagram: `docs/diagrams/phase-0-architecture.html` (system architecture + roadmap).
+
+### Phase 1 – Backend scaffold & PDF upload
+- `backend/app` layered layout: `api/` → `services/` → `clients/` + `repositories/`.
+- `Settings` via pydantic-settings; `.env.example`.
+- Error envelope + `AppError` hierarchy.
+- `POST/GET/DELETE /api/v1/documents`, `GET /api/v1/health[/ready]`.
+- Validation: extension, `%PDF-` magic bytes, size limit, empty file.
+- S3 upload with SSE, filename sanitisation, sha256.
+- SQLite `DocumentRepository`.
+- Tests with `moto` (S3) and FastAPI `TestClient`.
+- Diagram: `docs/diagrams/phase-1-backend-upload.html` (upload sequence + validation flow).
+
+### Phase 2 – Document processing (Bedrock KB ingestion)
+- `BedrockKnowledgeBaseClient.start_ingestion_job / get_ingestion_job`.
+- On upload → start ingestion → status `INDEXING`.
+- `GET /documents/{id}/status` refreshes from Bedrock (`COMPLETE` → `READY`, `FAILED` → `FAILED`).
+- Handle `ConflictException` (job already running) with queue/retry.
+- Infra guide: KB with S3 data source, Titan Embeddings v2, default chunking, OpenSearch Serverless or S3 Vectors.
+- Diagram: ingestion pipeline + status state machine.
+
+### Phase 3 – RAG chat
+- `ChatService.ask(document_id, question, session_id)` → `retrieve_and_generate` with
+  `vectorSearchConfiguration.filter.equals{key: x-amz-bedrock-kb-source-uri, value: s3://…}`.
+- Grounded prompt template; map citations → `{page, excerpt, source_uri, score}`.
+- 409 when not `READY`.
+- Diagram: RAG sequence (retrieve → augment → generate → cite).
+
+### Phase 4 – Frontend
+- Vite + React 18, Bootstrap 5, SCSS modules/partials, axios API client.
+- Components: `UploadDropzone`, `DocumentList`, `StatusBadge`, `ChatPanel`, `MessageBubble`, `CitationList`.
+- Polling hook for status; accessible chat.
+- Vitest + Testing Library.
+- Diagram: component tree + data flow.
+
+### Phase 5 – Study tools & observability
+- Prompt templates for summary/topics/questions; `/actions/{action}` endpoint.
+- Request-id middleware, structured logs, latency metrics.
+- Diagram: action templates flow.
+
+### Phase 6 – Hardening & deployment
+- Dockerfiles + docker-compose; GitHub Actions CI (lint + tests).
+- IAM policy JSON, infra setup guide.
+- Diagram: deployment topology.
+
+## Definition of Done (every phase)
+- Tests pass and new code has tests.
+- `ruff check` clean (backend) / `npm run lint` clean (frontend, from Phase 4).
+- Diagram HTML opens standalone (no build step, no network required except optional fonts).
+- PLAN.md status updated; branch pushed.
