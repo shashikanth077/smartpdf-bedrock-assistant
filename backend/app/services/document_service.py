@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from app.clients.s3_client import S3Client
 from app.core.errors import DocumentNotFoundError, InvalidStateError
+from app.repositories.chat_repository import ChatRepository
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import Document, DocumentStatus
 from app.services.ingestion_service import IngestionService
@@ -23,12 +24,14 @@ class DocumentService:
         ingestion: IngestionService,
         s3_prefix: str,
         max_bytes: int,
+        chat_history: ChatRepository | None = None,
     ) -> None:
         self._repo = repository
         self._storage = storage
         self._ingestion = ingestion
         self._prefix = s3_prefix.strip("/")
         self._max_bytes = max_bytes
+        self._chat_history = chat_history
 
     def upload(self, filename: str | None, data: bytes) -> Document:
         validate_pdf(filename, data, self._max_bytes)
@@ -78,5 +81,7 @@ class DocumentService:
         doc = self.get(doc_id)
         self._storage.delete(doc.s3_key)
         self._repo.delete(doc.id)
+        if self._chat_history is not None:
+            self._chat_history.delete_for_document(doc.id)
         self._ingestion.sync_after_delete()
         logger.info("Deleted document id=%s", doc_id)

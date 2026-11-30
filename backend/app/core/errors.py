@@ -54,6 +54,11 @@ class InvalidStateError(AppError):
     default_message = "This action is not allowed in the document's current state."
 
 
+class AINotConfiguredError(AppError):
+    code, status_code = "AI_NOT_CONFIGURED", 503
+    default_message = "Question answering is not configured on this server yet."
+
+
 class StorageError(AppError):
     code, status_code = "STORAGE_ERROR", 502
     default_message = "Document storage is unavailable. Please try again."

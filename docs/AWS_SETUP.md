@@ -119,6 +119,16 @@ curl -F "file=@sample.pdf" http://localhost:8000/api/v1/documents    # status IN
 curl http://localhost:8000/api/v1/documents/<id>/status               # poll until READY
 ```
 
+Ask a question once the document is `READY`:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/documents/<id>/chat \
+  -H "Content-Type: application/json" -d '{"question":"What are the main topics?"}'
+```
+
+Answers cost tokens on every call: keep `RAG_NUMBER_OF_RESULTS` and `RAG_MAX_TOKENS` small while
+on the free plan.
+
 How indexing behaves: a Knowledge Base sync covers the whole data source and only one sync can
 run at a time. If you upload while one is running, the document stays `UPLOADED` and the next
 status poll starts its own sync. A `FAILED` document can be retried with

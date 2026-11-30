@@ -95,3 +95,37 @@ def kb_client(settings, s3, kb):
     """Client for an app wired to the fake Knowledge Base."""
     with TestClient(create_app(settings, kb_client=kb)) as c:
         yield c
+
+
+class FakeRag:
+    """Stand-in for BedrockRagClient: records calls, returns a canned grounded answer."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, str, str | None]] = []
+        self.fail = False
+
+    def ask(self, question, source_uri, session_id=None):
+        from app.clients.bedrock_rag_client import RagAnswer
+        from app.core.errors import BedrockError
+        from app.schemas.chat import Citation
+
+        if self.fail:
+            raise BedrockError()
+        self.calls.append((question, source_uri, session_id))
+        return RagAnswer(
+            answer="Machine learning lets computers learn patterns from data.",
+            session_id=session_id or "sess-1",
+            citations=[Citation(page=4, excerpt="Machine learning is…", source_uri=source_uri)],
+        )
+
+
+@pytest.fixture
+def rag() -> FakeRag:
+    return FakeRag()
+
+
+@pytest.fixture
+def chat_client(settings, s3, kb, rag):
+    """App wired to the fake Knowledge Base and fake RAG client."""
+    with TestClient(create_app(settings, kb_client=kb, rag_client=rag)) as c:
+        yield c
