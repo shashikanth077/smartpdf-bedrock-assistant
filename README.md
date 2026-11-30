@@ -11,11 +11,15 @@ Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augment
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-67%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)
-![Status](https://img.shields.io/badge/status-Phase%203%20of%206%20complete-blue)
+![Tests](https://img.shields.io/badge/tests-96%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/backend%20coverage-98%25-brightgreen)
+![Status](https://img.shields.io/badge/status-Phase%204%20of%206%20complete-blue)
 
 </div>
+
+![SmartPDF chat interface: answer with page citations](docs/images/ui-light.png)
+
+<sub>UI preview: real frontend and backend; the AWS responses in this screenshot are simulated demo data.</sub>
 
 ---
 
@@ -43,8 +47,8 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 | 1 | FastAPI backend, PDF validation, upload to S3, document management API | ✅ Done |
 | 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ✅ Done |
 | 3 | RAG question answering with page citations | ✅ Done |
-| 4 | React + Bootstrap 5 + SCSS chat interface | ⏳ Next |
-| 5 | Study tools: summary, main topics, practice questions; observability | 🔜 Planned |
+| 4 | React + Bootstrap 5 + SCSS chat interface | ✅ Done |
+| 5 | Study tools: summary, main topics, practice questions; observability | ⏳ Next |
 | 6 | Docker, CI, IAM policy, deployment guide | 🔜 Planned |
 
 Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)
@@ -98,6 +102,10 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 |---|---|
 | [![Phase 2](docs/images/phase-2-document-processing.png)](docs/diagrams/phase-2-document-processing.html) | [![Phase 3](docs/images/phase-3-rag-chat.png)](docs/diagrams/phase-3-rag-chat.html) |
 
+| Phase 4 – React UI |
+|---|
+| [![Phase 4](docs/images/phase-4-frontend.png)](docs/diagrams/phase-4-frontend.html) |
+
 ## 🧰 Tech stack
 
 | Layer | Technology |
@@ -139,6 +147,15 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - Cost knobs: chunks per question (6), max answer tokens (700), temperature (0.2)
 - 67 automated tests, 98% coverage; the request shape is verified against botocore's API model
 
+**Phase 4 – React chat interface**
+- Drag-and-drop upload with client-side checks and a progress bar
+- Document list with live status badges (polls every 5 s while indexing), retry and delete
+- Chat panel: one-click study questions, Enter to send, typing indicator, inline errors with Retry, New chat
+- Answers rendered as markdown; **page badges** reveal the cited excerpt
+- Follow-up questions keep the Bedrock session; history survives a page reload
+- "Demo mode" banner when AWS isn't configured yet; light/dark theme; responsive down to 360 px; accessible labels and live regions
+- 29 frontend tests (Vitest + Testing Library) and a Playwright run through the full upload → ready → ask flow against the real backend
+
 ## 📁 Project structure
 
 ```
@@ -154,7 +171,13 @@ smartpdf-bedrock-assistant/
 │   │   └── schemas/           # Pydantic models
 │   ├── tests/                 # pytest suite
 │   └── .env.example
-├── frontend/                  # React app (Phase 4)
+├── frontend/
+│   ├── src/
+│   │   ├── api/               # axios client + endpoint wrappers
+│   │   ├── hooks/             # useDocuments, useChat
+│   │   ├── components/        # UploadDropzone, DocumentList, ChatPanel, CitationList…
+│   │   └── styles/            # SCSS partials + Bootstrap overrides
+│   └── .env.example
 ├── docs/
 │   ├── REQUIREMENTS.md        # end-to-end requirements
 │   ├── AWS_SETUP.md           # free-tier friendly AWS guide
@@ -169,7 +192,7 @@ smartpdf-bedrock-assistant/
 
 ### Prerequisites
 - Python 3.11+
-- Node.js 20+ (from Phase 4)
+- Node.js 20+
 - An AWS account with Amazon Bedrock access (only to run against real AWS; the tests don't need it)
 
 ### Run the backend
@@ -187,10 +210,25 @@ uvicorn app.main:create_app --factory --reload --port 8000
 
 API docs (Swagger UI): http://localhost:8000/docs
 
+### Run the frontend
+
+```bash
+cd frontend
+npm install
+cp .env.example .env        # VITE_API_BASE_URL=http://localhost:8000/api/v1
+npm run dev
+```
+
+Open http://localhost:5173. Without AWS configured you can upload and manage PDFs; a banner explains that questions unlock once Bedrock is set up.
+
 ### Run the tests
 
 ```bash
 cd backend && pytest && ruff check app tests
+```
+
+```bash
+cd frontend && npm test && npm run lint
 ```
 
 ### AWS setup

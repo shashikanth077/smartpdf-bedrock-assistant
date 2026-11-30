@@ -17,8 +17,8 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 | 1 | `feature/phase-1-backend-upload` | FastAPI scaffold, config, error envelope, health, PDF upload → S3, document CRUD | FR-01, FR-07 | ✅ Done |
 | 2 | `feature/phase-2-document-processing` | Bedrock KB ingestion job, status polling, job serialisation | FR-02 | ✅ Done |
 | 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | ✅ Done |
-| 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | ⏳ Next |
-| 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | Planned |
+| 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | ✅ Done |
+| 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | ⏳ Next |
 | 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | Planned |
 
 ## Phase details
@@ -68,6 +68,9 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 - Polling hook for status; accessible chat.
 - Vitest + Testing Library.
 - Diagram: component tree + data flow.
+- Also delivered: demo-mode banner (readiness check), suggested study questions, light/dark theme.
+- Result: 29 Vitest tests, ESLint clean, production build OK; Playwright run of upload → INDEXING →
+  READY → ask → cited answer → follow-up → reload against the real FastAPI app (S3 mocked, Bedrock faked).
 
 ### Phase 5 – Study tools & observability
 - Prompt templates for summary/topics/questions; `/actions/{action}` endpoint.
