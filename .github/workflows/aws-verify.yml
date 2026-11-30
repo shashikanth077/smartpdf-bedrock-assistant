@@ -1,0 +1,69 @@
+name: AWS verify
+
+# Proves GitHub Actions can authenticate to AWS (OIDC, no stored keys) and that the
+# S3 bucket + Bedrock Knowledge Base from docs/AWS_SETUP.md are reachable. Read-only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "backend/scripts/aws_smoke_check.py"
+      - ".github/workflows/aws-verify.yml"
+
+permissions:
+  id-token: write   # request the OIDC token
+  contents: read
+
+concurrency:
+  group: aws-verify
+  cancel-in-progress: false
+
+jobs:
+  smoke-check:
+    name: AWS smoke check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub Environment "aws": the IAM trust policy is scoped to it; add approvals if wanted.
+    environment: aws
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      S3_PREFIX: ${{ vars.S3_PREFIX }}
+      BEDROCK_KB_ID: ${{ vars.BEDROCK_KB_ID }}
+      BEDROCK_DATA_SOURCE_ID: ${{ vars.BEDROCK_DATA_SOURCE_ID }}
+      BEDROCK_MODEL_ARN: ${{ vars.BEDROCK_MODEL_ARN }}
+    steps:
+      - name: Check required variables
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          missing=""
+          for v in AWS_ROLE_ARN AWS_REGION S3_BUCKET BEDROCK_KB_ID BEDROCK_DATA_SOURCE_ID BEDROCK_MODEL_ARN; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Missing GitHub variables::Set these in Settings > Environments > aws > Variables:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+
+      - name: Assume AWS role via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: smartpdf-gha-${{ github.run_id }}
+
+      - name: Run smoke check
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: python scripts/aws_smoke_check.py
