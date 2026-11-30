@@ -1,0 +1,34 @@
+"""Application settings loaded from environment variables (see .env.example)."""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "SmartPDF API"
+    api_prefix: str = "/api/v1"
+
+    aws_region: str = "us-east-1"
+    s3_bucket: str = ""
+    s3_prefix: str = "documents"
+
+    bedrock_kb_id: str = ""
+    bedrock_data_source_id: str = ""
+    bedrock_model_arn: str = ""
+
+    max_upload_mb: int = Field(default=20, ge=1, le=200)
+    cors_origins: list[str] = ["http://localhost:5173"]
+    database_path: str = "./data/smartpdf.db"
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -47,7 +47,7 @@ cd backend && python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest                      # tests + coverage
 ruff check app tests        # lint
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:create_app --factory --reload --port 8000
 ```
 Frontend (Phase 4+): `cd frontend && npm install && npm run dev | npm test | npm run lint`.
 
