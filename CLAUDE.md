@@ -18,7 +18,8 @@ Knowledge Bases) with page citations.
 ## Branching workflow (mandatory)
 - Every phase gets a new branch: `feature/phase-<n>-<slug>` (see PLAN.md for names),
   branched from the previous phase branch.
-- Each phase must end with: tests green, diagram HTML added, PLAN.md status updated, push
+- Each phase must end with: tests green, diagram HTML added, PLAN.md status updated,
+  **README.md updated** (public GitHub showcase: badges, status table, features, API), push
   with `git push -u origin <branch>`.
 - Use the `phase-workflow` skill to start/finish a phase.
 

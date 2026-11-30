@@ -5,7 +5,7 @@ previous phase's branch, and ships with:
 
 1. Working code + tests (green `pytest` / `npm test`).
 2. An interactive HTML diagram at `docs/diagrams/phase-<n>-<slug>.html`.
-3. An updated status row in this file.
+3. An updated status row in this file and an updated `README.md`.
 
 See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 
@@ -78,4 +78,4 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 - Tests pass and new code has tests.
 - `ruff check` clean (backend) / `npm run lint` clean (frontend, from Phase 4).
 - Diagram HTML opens standalone (no build step, no network required except optional fonts).
-- PLAN.md status updated; branch pushed.
+- PLAN.md status updated; README.md updated (status, features, API, diagram screenshot); branch pushed.
