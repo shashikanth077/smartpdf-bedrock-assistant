@@ -50,3 +50,48 @@ def client(app):
 @pytest.fixture
 def pdf_bytes() -> bytes:
     return PDF_BYTES
+
+
+class FakeKnowledgeBase:
+    """Scriptable stand-in for BedrockKnowledgeBaseClient (no AWS calls)."""
+
+    def __init__(self):
+        from app.clients.bedrock_kb_client import IngestionJob
+
+        self._job_cls = IngestionJob
+        self.busy = False          # next start raises IngestionInProgressError
+        self.fail_start = False    # next start raises BedrockError
+        self.job_status = "IN_PROGRESS"
+        self.documents_failed = 0
+        self.failure_reasons: tuple[str, ...] = ()
+        self.starts = 0
+
+    def start_ingestion_job(self):
+        from app.core.errors import BedrockError, IngestionInProgressError
+
+        if self.busy:
+            raise IngestionInProgressError()
+        if self.fail_start:
+            raise BedrockError()
+        self.starts += 1
+        return self._job_cls(job_id=f"job-{self.starts}", status="STARTING")
+
+    def get_ingestion_job(self, job_id):
+        return self._job_cls(
+            job_id=job_id,
+            status=self.job_status,
+            documents_failed=self.documents_failed,
+            failure_reasons=self.failure_reasons,
+        )
+
+
+@pytest.fixture
+def kb() -> FakeKnowledgeBase:
+    return FakeKnowledgeBase()
+
+
+@pytest.fixture
+def kb_client(settings, s3, kb):
+    """Client for an app wired to the fake Knowledge Base."""
+    with TestClient(create_app(settings, kb_client=kb)) as c:
+        yield c

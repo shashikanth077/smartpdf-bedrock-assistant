@@ -15,8 +15,8 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 |---|---|---|---|---|
 | 0 | `feature/phase-0-foundation` | Requirements, plan, CLAUDE.md, skills, agents, architecture diagram | – | ✅ Done |
 | 1 | `feature/phase-1-backend-upload` | FastAPI scaffold, config, error envelope, health, PDF upload → S3, document CRUD | FR-01, FR-07 | ✅ Done |
-| 2 | `feature/phase-2-document-processing` | Bedrock KB ingestion job, status polling, job serialisation | FR-02 | ⏳ Next |
-| 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | Planned |
+| 2 | `feature/phase-2-document-processing` | Bedrock KB ingestion job, status polling, job serialisation | FR-02 | ✅ Done |
+| 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | ⏳ Next |
 | 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | Planned |
 | 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | Planned |
 | 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | Planned |
@@ -49,6 +49,8 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 - Handle `ConflictException` (job already running) with queue/retry.
 - Infra guide: KB with S3 data source, Titan Embeddings v2, default chunking, OpenSearch Serverless or S3 Vectors.
 - Diagram: ingestion pipeline + status state machine.
+- Free-tier decisions (see `docs/AWS_SETUP.md`): S3 Vectors store, Titan Embeddings v2, Nova Lite.
+- Result: 49 tests passing, 97 % coverage. App runs without AWS (documents stay `UPLOADED`).
 
 ### Phase 3 – RAG chat
 - `ChatService.ask(document_id, question, session_id)` → `retrieve_and_generate` with

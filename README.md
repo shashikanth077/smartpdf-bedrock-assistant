@@ -11,9 +11,9 @@ Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augment
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-30%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-49%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
-![Status](https://img.shields.io/badge/status-Phase%201%20of%206%20complete-blue)
+![Status](https://img.shields.io/badge/status-Phase%202%20of%206%20complete-blue)
 
 </div>
 
@@ -41,8 +41,8 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 |---|---|---|
 | 0 | Requirements, delivery plan, architecture, Claude Code skills & agents | ✅ Done |
 | 1 | FastAPI backend, PDF validation, upload to S3, document management API | ✅ Done |
-| 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ⏳ Next |
-| 3 | RAG question answering with page citations | 🔜 Planned |
+| 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ✅ Done |
+| 3 | RAG question answering with page citations | ⏳ Next |
 | 4 | React + Bootstrap 5 + SCSS chat interface | 🔜 Planned |
 | 5 | Study tools: summary, main topics, practice questions; observability | 🔜 Planned |
 | 6 | Docker, CI, IAM policy, deployment guide | 🔜 Planned |
@@ -55,12 +55,12 @@ Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.m
 flowchart LR
     U([User]) --> SPA[React SPA<br/>Bootstrap 5 · SCSS]
     SPA -- REST/JSON --> API[FastAPI<br/>/api/v1]
-    API --> DB[(Metadata<br/>SQLite → DynamoDB)]
+    API --> DB[(Metadata<br/>SQLite)]
     API -- PutObject --> S3[(Amazon S3<br/>PDF storage)]
     API -- StartIngestionJob --> KB[Bedrock<br/>Knowledge Base]
     KB -- read PDF --> S3
     KB -- embed chunks --> EMB[Titan Text<br/>Embeddings v2]
-    KB -- write vectors --> VS[(Vector store)]
+    KB -- write vectors --> VS[(S3 Vectors)]
     API -- question --> RAG[RetrieveAndGenerate]
     RAG -- search filtered to this PDF --> VS
     RAG -- prompt + context --> FM[Claude / Amazon Nova]
@@ -72,6 +72,18 @@ flowchart LR
 3. The best chunks plus a grounding prompt go to the foundation model (Claude or Amazon Nova).
 4. The answer is returned with citations: page number and excerpt.
 
+### 💸 Built for an AWS free-plan budget
+
+| Choice | Reason |
+|---|---|
+| **S3 Vectors** as the vector store | Pay-per-use; the default OpenSearch Serverless has a large always-on minimum |
+| **Titan Text Embeddings v2** | Low-cost embeddings |
+| **Amazon Nova Lite** for answers | Low-cost model, configurable (`BEDROCK_MODEL_ARN`) |
+| **SQLite** for metadata | No database service to pay for |
+| Runs **without AWS** | Documents simply stay `UPLOADED` until a Knowledge Base is configured |
+
+Details, IAM policy and clean-up steps: [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md)
+
 ### Interactive diagrams
 
 Each phase ships with an interactive HTML diagram: click a component for its files and requirements, or step through a flow. Clone the repo and open the files in a browser.
@@ -79,6 +91,10 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 | Phase 0 – Target architecture | Phase 1 – Backend & upload |
 |---|---|
 | [![Phase 0](docs/images/phase-0-architecture.png)](docs/diagrams/phase-0-architecture.html) | [![Phase 1](docs/images/phase-1-backend-upload.png)](docs/diagrams/phase-1-backend-upload.html) |
+
+| Phase 2 – Document processing |
+|---|
+| [![Phase 2](docs/images/phase-2-document-processing.png)](docs/diagrams/phase-2-document-processing.html) |
 
 ## 🧰 Tech stack
 
@@ -104,6 +120,13 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - Health and readiness checks, CORS restricted to the frontend origin
 - 30 automated tests, 97% coverage, AWS mocked so tests never touch a real account
 
+**Phase 2 – Document processing (Bedrock Knowledge Base)**
+- Upload starts a Knowledge Base ingestion job; status moves `UPLOADED → INDEXING → READY` (or `FAILED` with the reason)
+- `GET /documents/{id}/status` refreshes status from Bedrock; `POST /documents/{id}/reindex` retries failures
+- Knowledge Base busy? The upload still succeeds and indexing is retried on the next status poll
+- Works with no AWS configured (local development), documents just stay `UPLOADED`
+- 49 automated tests, 97% coverage; the Bedrock client is verified against botocore's stubbed API contract
+
 ## 📁 Project structure
 
 ```
@@ -113,7 +136,7 @@ smartpdf-bedrock-assistant/
 │   │   ├── main.py            # app factory
 │   │   ├── core/              # settings, error handling
 │   │   ├── api/routes/        # thin HTTP routes
-│   │   ├── services/          # business logic and validation
+│   │   ├── services/          # business logic, validation, indexing lifecycle
 │   │   ├── clients/           # boto3 wrappers (S3, Bedrock)
 │   │   ├── repositories/      # document metadata (SQLite)
 │   │   └── schemas/           # Pydantic models
@@ -122,6 +145,7 @@ smartpdf-bedrock-assistant/
 ├── frontend/                  # React app (Phase 4)
 ├── docs/
 │   ├── REQUIREMENTS.md        # end-to-end requirements
+│   ├── AWS_SETUP.md           # free-tier friendly AWS guide
 │   ├── PLAN.md                # phased delivery plan
 │   ├── diagrams/              # interactive HTML diagram per phase
 │   └── images/                # diagram screenshots
@@ -159,7 +183,9 @@ cd backend && pytest && ruff check app tests
 
 ### AWS setup
 
-> 🛠️ A step-by-step AWS guide (S3 bucket, Bedrock Knowledge Base, model access, IAM policy) will be added in Phase 2 and Phase 6. AWS credentials are never stored in the repository; the app uses the standard AWS credential chain.
+Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedrock models, Knowledge Base with S3 Vectors, a least-privilege IAM policy and clean-up steps. AWS credentials are never stored in the repository; the app uses the standard AWS credential chain.
+
+> The AWS guide is written for a free-plan account but has not been run against a live account yet.
 
 ## 🔌 API
 
@@ -171,7 +197,8 @@ cd backend && pytest && ruff check app tests
 | `GET` | `/api/v1/documents` | List documents | 1 ✅ |
 | `GET` | `/api/v1/documents/{id}` | Document details | 1 ✅ |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document | 1 ✅ |
-| `GET` | `/api/v1/documents/{id}/status` | Indexing status | 2 |
+| `GET` | `/api/v1/documents/{id}/status` | Indexing status (refreshed from Bedrock) | 2 ✅ |
+| `POST` | `/api/v1/documents/{id}/reindex` | Retry failed indexing | 2 ✅ |
 | `POST` | `/api/v1/documents/{id}/chat` | Ask a question | 3 |
 | `POST` | `/api/v1/documents/{id}/actions/{action}` | Summary / topics / questions | 5 |
 

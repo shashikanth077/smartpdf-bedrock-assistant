@@ -44,6 +44,16 @@ class DocumentNotReadyError(AppError):
     default_message = "The document is still being processed."
 
 
+class IngestionInProgressError(AppError):
+    code, status_code = "INGESTION_IN_PROGRESS", 409
+    default_message = "Another indexing job is already running. Please retry shortly."
+
+
+class InvalidStateError(AppError):
+    code, status_code = "INVALID_STATE", 409
+    default_message = "This action is not allowed in the document's current state."
+
+
 class StorageError(AppError):
     code, status_code = "STORAGE_ERROR", 502
     default_message = "Document storage is unavailable. Please try again."
