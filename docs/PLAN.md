@@ -19,7 +19,7 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 | 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | ✅ Done |
 | 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | ✅ Done |
 | 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | ✅ Done |
-| 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | ⏳ Next |
+| 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | ✅ Done |
 
 ## Phase details
 
@@ -85,6 +85,13 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 - Dockerfiles + docker-compose; GitHub Actions CI (lint + tests).
 - IAM policy JSON, infra setup guide.
 - Diagram: deployment topology.
+- Delivered: backend/frontend Dockerfiles (non-root API, nginx with CSP + security headers,
+  `/api` proxy), `docker-compose.yml`, GitHub Actions CI (lint, unit, Playwright e2e with moto S3,
+  Docker smoke test), AI cost guard (per-client + daily limits, 429 + Retry-After),
+  `infra/iam-policy.json`, `scripts/smoke_test.py` for real-AWS latency checks (NFR-01),
+  `docs/DEPLOYMENT.md`.
+- Result: 91 backend tests (98 %), 31 frontend unit tests, 8 Playwright e2e tests; images built
+  and the stack smoke-tested locally. NFR-01 (latency) can only be measured once AWS is set up.
 
 ## Definition of Done (every phase)
 - Tests pass and new code has tests.

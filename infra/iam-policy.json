@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SmartPdfDocuments",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::REPLACE_BUCKET/documents/*"
+    },
+    {
+      "Sid": "SmartPdfKnowledgeBase",
+      "Effect": "Allow",
+      "Action": ["bedrock:StartIngestionJob", "bedrock:GetIngestionJob", "bedrock:Retrieve"],
+      "Resource": "arn:aws:bedrock:us-east-1:REPLACE_ACCOUNT_ID:knowledge-base/REPLACE_KB_ID"
+    },
+    {
+      "Sid": "SmartPdfRetrieveAndGenerate",
+      "Effect": "Allow",
+      "Action": ["bedrock:RetrieveAndGenerate"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SmartPdfInvokeModel",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel"],
+      "Resource": "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0"
+    }
+  ]
+}

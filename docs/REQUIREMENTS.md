@@ -137,6 +137,8 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 | NFR-06 | Testability | Backend ≥ 80 % line coverage; AWS mocked with `moto` / `botocore.stub.Stubber`; frontend component tests with Vitest + Testing Library. |
 | NFR-07 | Maintainability | Layered backend (routes → services → clients/repositories); typed with Pydantic; ruff lint. |
 | NFR-08 | Accessibility | WCAG 2.1 AA: labelled inputs, keyboard navigation, focus management in chat. |
+| NFR-10 | Cost guard | AI endpoints (chat, study tools) limited per client per minute (`AI_REQUESTS_PER_MINUTE_PER_CLIENT`, 10) and per server per day (`AI_REQUESTS_PER_DAY`, 300); over the limit → `429 RATE_LIMITED` + `Retry-After`. Client IP from `X-Real-IP` only when `TRUST_PROXY_HEADERS=true`. |
+| NFR-11 | Deployment | Docker images (non-root backend, nginx frontend with CSP and security headers), `docker compose up` runs the app; CI runs lint, unit, e2e and Docker smoke tests without AWS. |
 | NFR-09 | Cost | Must run on an AWS free-plan account budget: S3 Vectors (not OpenSearch Serverless), Titan Embeddings v2, Amazon Nova Lite by default; model configurable; documented cleanup. |
 
 ---
@@ -225,6 +227,9 @@ Chat messages are stored in SQLite (`chat_messages`) per document and deleted wi
 | `RAG_ACTION_MAX_TOKENS` | `1000` | Max study-tool answer tokens |
 | `LOG_LEVEL` | `INFO` | Log level |
 | `LOG_FORMAT` | `text` | `text` or `json` |
+| `AI_REQUESTS_PER_MINUTE_PER_CLIENT` | `10` | Cost guard, 0 disables |
+| `AI_REQUESTS_PER_DAY` | `300` | Cost guard, 0 disables |
+| `TRUST_PROXY_HEADERS` | `false` | Use `X-Real-IP` from the reverse proxy |
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed origins |
 | `DATABASE_PATH` | `./data/smartpdf.db` | SQLite metadata |
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Frontend API base |
@@ -245,6 +250,7 @@ Chat messages are stored in SQLite (`chat_messages`) per document and deleted wi
 | `STORAGE_ERROR` | 502 | S3 failure |
 | `BEDROCK_ERROR` | 502 | Bedrock failure |
 | `AI_NOT_CONFIGURED` | 503 | No Knowledge Base / model configured |
+| `RATE_LIMITED` | 429 | AI request limit reached (`Retry-After` header) |
 | `VALIDATION_ERROR` | 422 | Request body invalid |
 
 ---
@@ -258,4 +264,4 @@ Chat messages are stored in SQLite (`chat_messages`) per document and deleted wi
 | FR-03, FR-04 | Phase 3 |
 | FR-06, FR-01.7, FR-04.3, NFR-08 | Phase 4 |
 | FR-05, NFR-05 | Phase 5 |
-| NFR-01, NFR-06, deployment | Phase 6 |
+| NFR-01, NFR-06, NFR-10, NFR-11 | Phase 6 |

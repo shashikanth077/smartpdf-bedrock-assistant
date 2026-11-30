@@ -69,7 +69,8 @@ You can start a first sync from the console to confirm it works.
 ## 5. IAM identity for the API
 
 For local development use an IAM user or SSO profile (never commit keys; the app uses the
-standard AWS credential chain, for example `AWS_PROFILE`). Least-privilege policy, replacing the
+standard AWS credential chain, for example `AWS_PROFILE`). On EC2 use an instance role instead.
+The least-privilege policy is in [`infra/iam-policy.json`](../infra/iam-policy.json); replace the
 placeholders:
 
 ```json
@@ -128,6 +129,14 @@ curl -X POST http://localhost:8000/api/v1/documents/<id>/chat \
 
 Answers cost tokens on every call: keep `RAG_NUMBER_OF_RESULTS` and `RAG_MAX_TOKENS` small while
 on the free plan.
+
+Or run the automated smoke test (upload → indexing → question → study tool, with timings):
+
+```bash
+python scripts/smoke_test.py --pdf path/to/notes.pdf --cleanup
+```
+
+To run everything in Docker instead, see [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 How indexing behaves: a Knowledge Base sync covers the whole data source and only one sync can
 run at a time. If you upload while one is running, the document stays `UPLOADED` and the next

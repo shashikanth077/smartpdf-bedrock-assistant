@@ -1,0 +1,100 @@
+# Deployment Guide
+
+SmartPDF ships as two containers: **frontend** (nginx serving the React build and proxying
+`/api` to the backend) and **backend** (FastAPI, non-root, SQLite on a volume). AWS services
+(S3, Bedrock Knowledge Base, Nova Lite) are reached from the backend with the normal AWS
+credential chain. Complete [`AWS_SETUP.md`](AWS_SETUP.md) first, or run without AWS in
+demo mode (uploads only).
+
+```
+Browser ──► :8080 nginx (frontend) ──/api──► backend:8000 (FastAPI) ──► S3 · Bedrock
+                 static React build              SQLite volume
+```
+
+## Option A – your own computer (recommended on the free plan)
+
+No compute charges; you only pay for Bedrock usage.
+
+```bash
+cp backend/.env.example backend/.env    # fill S3_BUCKET, BEDROCK_*; set AWS_PROFILE if you use one
+docker compose up --build
+```
+
+Open http://localhost:8080. Your `~/.aws` folder is mounted **read-only** into the backend;
+credentials are never copied into an image.
+
+Check it with real AWS:
+
+```bash
+python scripts/smoke_test.py --pdf path/to/notes.pdf --base-url http://localhost:8080/api/v1 --cleanup
+```
+
+## Option B – a single small EC2 instance
+
+> Check the EC2 console for which instance types are free-tier eligible on your account and
+> whether a public IPv4 address is charged. Stop or terminate the instance when you are done.
+
+1. **IAM role**: create a role for EC2 with the policy from [`infra/iam-policy.json`](../infra/iam-policy.json)
+   and attach it to the instance (instance profile). No access keys on the server.
+2. **Security group**: allow inbound **8080 from your IP only** (and SSH 22 from your IP).
+   The app has no login, so do not open it to the whole internet.
+3. **Install and run** (Amazon Linux 2023):
+   ```bash
+   sudo dnf install -y docker git && sudo systemctl enable --now docker
+   sudo mkdir -p /usr/local/lib/docker/cli-plugins
+   sudo curl -sSL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m) \
+     -o /usr/local/lib/docker/cli-plugins/docker-compose
+   sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+   git clone https://github.com/shashikanth077/smartpdf-bedrock-assistant.git
+   cd smartpdf-bedrock-assistant
+   cp backend/.env.example backend/.env && nano backend/.env   # S3_BUCKET, BEDROCK_*; no AWS_PROFILE needed
+   sudo docker compose up -d --build
+   ```
+   Through the bundled nginx everything is same-origin, so `CORS_ORIGINS` only matters if you
+   serve the frontend from somewhere else.
+4. **HTTPS**: for anything beyond personal use put the app behind HTTPS (for example an
+   Application Load Balancer with an ACM certificate, which is not free) or reach it through an
+   SSH tunnel: `ssh -L 8080:localhost:8080 ec2-user@<instance>`.
+
+## Built-in protections
+
+| Protection | Default | Setting |
+|---|---|---|
+| AI requests per client per minute | 10 | `AI_REQUESTS_PER_MINUTE_PER_CLIENT` |
+| AI requests per day (whole server) | 300 | `AI_REQUESTS_PER_DAY` |
+| Upload size | 20 MB | `MAX_UPLOAD_MB` (+ nginx `client_max_body_size`) |
+| Answer size | 700 / 1000 tokens | `RAG_MAX_TOKENS` / `RAG_ACTION_MAX_TOKENS` |
+| Security headers | CSP, X-Frame-Options, nosniff, Referrer-Policy | `frontend/security-headers.conf` |
+| Backend exposure | not published; only reachable via nginx | `docker-compose.yml` |
+| Container user | non-root (`smartpdf`, uid 10001) | `backend/Dockerfile` |
+
+Limits are per backend process. Requests over a limit get `429 RATE_LIMITED` with a
+`Retry-After` header, and the UI shows the message.
+
+## Operations
+
+| Task | Command |
+|---|---|
+| Logs (JSON) | `docker compose logs -f backend` |
+| Metrics | `curl localhost:8080/api/v1/metrics` |
+| Readiness | `curl localhost:8080/api/v1/health/ready` |
+| Update | `git pull && docker compose up -d --build` |
+| Backup metadata | `docker compose cp backend:/app/data/smartpdf.db ./smartpdf-backup.db` |
+| Stop | `docker compose down` (add `-v` to delete the SQLite volume) |
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `master` / `feature/**` and on pull requests:
+
+1. **Backend**: ruff + pytest (coverage ≥ 80 %)
+2. **Frontend**: ESLint + Vitest + production build
+3. **End-to-end**: Playwright (desktop + mobile) against the real API with S3 mocked by moto
+4. **Docker**: builds both images, starts the stack and smoke-tests it through nginx
+
+CI never uses AWS credentials and makes no Bedrock calls.
+
+## Clean up
+
+`docker compose down -v`, then follow the clean-up section of [`AWS_SETUP.md`](AWS_SETUP.md)
+(delete the Knowledge Base, the S3 Vectors bucket and the document bucket) and terminate any
+EC2 instance.

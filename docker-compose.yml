@@ -1,0 +1,30 @@
+# SmartPDF – run the whole app with:  docker compose up --build
+# Open http://localhost:8080
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - path: backend/.env      # your AWS ids (see docs/AWS_SETUP.md); optional
+        required: false
+    environment:
+      DATABASE_PATH: /app/data/smartpdf.db
+      TRUST_PROXY_HEADERS: "true"           # nginx sets X-Real-IP
+      CORS_ORIGINS: '["http://localhost:8080"]'
+      # Set AWS_PROFILE / AWS_REGION in backend/.env (an empty AWS_PROFILE breaks boto3).
+    volumes:
+      - smartpdf-data:/app/data             # SQLite metadata + chat history
+      - ${HOME}/.aws:/home/smartpdf/.aws:ro # AWS credentials (read-only), never baked into images
+    restart: unless-stopped
+    # no ports: only reachable through the frontend proxy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  smartpdf-data:

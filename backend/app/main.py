@@ -16,6 +16,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import Metrics
 from app.core.middleware import RequestContextMiddleware
+from app.core.rate_limit import AIRateLimiter
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.document_repository import DocumentRepository
 from app.services.chat_service import ChatService
@@ -33,7 +34,7 @@ def create_app(
     configure_logging(settings.log_level, settings.log_format)
     metrics = Metrics()
 
-    app = FastAPI(title=settings.app_name, version="0.2.0")
+    app = FastAPI(title=settings.app_name, version="1.0.0")
     app.add_middleware(RequestContextMiddleware, metrics=metrics)
     app.add_middleware(  # added last = outermost, so CORS headers also cover errors
         CORSMiddleware,
@@ -71,6 +72,9 @@ def create_app(
     )
     app.state.settings = settings
     app.state.metrics = metrics
+    app.state.ai_rate_limiter = AIRateLimiter(
+        settings.ai_requests_per_minute_per_client, settings.ai_requests_per_day
+    )
     app.state.document_service = documents
     app.state.chat_service = ChatService(
         documents, chat_history, storage, rag_client,

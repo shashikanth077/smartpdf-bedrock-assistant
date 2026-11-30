@@ -17,6 +17,7 @@ class Metrics:
         "questions_total",
         "study_actions_total",
         "bedrock_errors_total",
+        "rate_limited_total",
     )
 
     def __init__(self) -> None:

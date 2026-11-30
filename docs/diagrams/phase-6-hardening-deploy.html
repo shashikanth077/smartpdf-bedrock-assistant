@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartPDF · Phase 6</title>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#eef1f5; --text:#1b2330; --muted:#5d6878;
+  --border:#cfd6e0; --accent:#2f6fde; --accent-soft:#dbe7fb; --ok:#1f8a5b; --warn:#b26b00;
+  --g-client:#e7f0ff; --g-api:#e9f7ef; --g-aws:#fff3e0; --g-ai:#f3e8ff; --g-data:#e6f6f8;
+  --g-client-s:#4d7fd6; --g-api-s:#2e9a62; --g-aws-s:#d08300; --g-ai-s:#8a4fd8; --g-data-s:#1e93a3;
+  --hl:#ff7a1a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11151b; --surface:#1a2029; --surface-2:#232b36; --text:#e6ebf2; --muted:#9aa6b6;
+    --border:#364150; --accent:#6ea1ff; --accent-soft:#1f3354; --ok:#4cc38a; --warn:#f0a843;
+    --g-client:#1c2a44; --g-api:#173225; --g-aws:#3a2a12; --g-ai:#2c1f45; --g-data:#123338;
+    --g-client-s:#7ea6f0; --g-api-s:#5cc690; --g-aws-s:#f0a843; --g-ai-s:#b48cf2; --g-data-s:#4fc2d1;
+    --hl:#ff9a4d;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+header h1{margin:0 0 4px;font-size:1.5rem}
+header p{margin:0;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:.8rem}
+.chip code{font-size:.8rem}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
+.tabs button{border:1px solid var(--border);background:var(--surface);color:var(--text);
+  padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.view-desc{color:var(--muted);margin:0 0 8px;font-size:.9rem}
+svg{width:100%;height:auto;display:block}
+.node rect{stroke-width:1.5;transition:stroke .15s, stroke-width .15s}
+.node{cursor:pointer;outline:none}
+.node text{fill:var(--text);font-size:15px;pointer-events:none}
+.node text.sub{fill:var(--muted);font-size:12px}
+.node.planned rect{stroke-dasharray:6 4}
+.node.done{opacity:.55}
+.node.new rect{stroke:var(--accent)!important;stroke-width:3}
+.node:focus-visible rect,.node.sel rect{stroke:var(--text)!important;stroke-width:3}
+.node.hl rect{stroke:var(--hl)!important;stroke-width:3.5}
+.edge path{fill:none;stroke:var(--muted);stroke-width:1.5}
+.edge text{fill:var(--muted);font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round}
+.edge.hl path{stroke:var(--hl);stroke-width:3}
+.edge.hl text{fill:var(--hl);font-weight:600}
+.edge.dim{opacity:.25}
+.seq-life{stroke:var(--border);stroke-dasharray:4 4}
+.seq-msg line{stroke:var(--muted);stroke-width:1.5}
+.seq-msg text{fill:var(--text);font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.seq-msg .num{fill:var(--muted);font-size:11px}
+.seq-msg.hl line{stroke:var(--hl);stroke-width:3}
+.seq-msg.hl text{fill:var(--hl);font-weight:600}
+.seq-msg.dim{opacity:.3}
+.steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.steps button{border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+  border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit}
+.steps button:disabled{opacity:.45;cursor:default}
+.step-text{margin-top:8px;padding:8px 10px;background:var(--accent-soft);border-radius:8px;min-height:2.6em;font-size:.9rem}
+.flowsel{margin-left:auto}
+.flowsel select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
+#detail h2{margin:0 0 6px;font-size:1.1rem}
+#detail .tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:0 4px 4px 0}
+#detail ul{padding-left:18px;margin:6px 0}
+#detail code{font-size:.8rem;word-break:break-all}
+#detail .empty{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:12px;border-radius:3px;border:1.5px solid var(--muted);display:inline-block}
+.legend i.new{border:3px solid var(--accent)}
+.legend i.planned{border-style:dashed}
+.legend i.done{opacity:.5}
+footer{margin-top:20px;font-size:.85rem;color:var(--muted)}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title"></h1>
+    <p id="goal"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="layout">
+    <div class="panel">
+      <p class="view-desc" id="viewDesc"></p>
+      <div id="canvas"></div>
+      <div class="steps" id="stepBar">
+        <button id="prev" type="button">◀ Prev</button>
+        <button id="next" type="button">Next ▶</button>
+        <button id="play" type="button">▶ Play</button>
+        <button id="reset" type="button">Reset</button>
+        <span class="flowsel" id="flowWrap"><label>Flow <select id="flow"></select></label></span>
+      </div>
+      <div class="step-text" id="stepText" aria-live="polite"></div>
+      <div class="legend">
+        <span><i class="new"></i>New in this phase</span>
+        <span><i class="done"></i>Delivered earlier</span>
+        <span><i class="planned"></i>Planned (future phase)</span>
+        <span>Click a box for details · ←/→ to step</span>
+      </div>
+    </div>
+    <aside class="panel" id="detail" aria-live="polite"><p class="empty">Select a component to see its responsibility, files and requirements.</p></aside>
+  </div>
+  <footer id="footer"></footer>
+</div>
+
+<script>
+/* ===================== DIAGRAM DATA (phase-specific) ===================== */
+const DIAGRAM = {
+  phase: 6,
+  title: "SmartPDF · Phase 6 — Hardening & Deployment",
+  goal: "Ship it: Docker images, one-command docker compose, GitHub Actions CI with end-to-end tests, an AI cost guard, a least-privilege IAM policy and a free-tier deployment guide.",
+  branch: "feature/phase-6-hardening-deploy",
+  reqs: ["NFR-01", "NFR-03", "NFR-06", "NFR-10", "NFR-11"],
+  views: [
+    {
+      id: "deploy", label: "Deployment topology", type: "graph",
+      desc: "docker compose up --build runs two containers. Only nginx is published; the API is reachable only through it. Click a box for files.",
+      width: 1120, height: 560,
+      nodes: [
+        {id:"browser", x:20, y:240, w:150, h:64, label:"Browser", sub:"http://localhost:8080", group:"client",
+          d:"Loads the React build and calls /api/v1 on the same origin (no CORS needed)."},
+        {id:"nginx", x:230, y:240, w:200, h:64, label:"frontend container", sub:"nginx · port 8080 → 80", group:"client", phaseOf:6,
+          d:"Serves the static build (long cache for hashed assets, no-cache for index.html), proxies /api/ to backend:8000 with X-Real-IP and X-Request-ID, 21 MB body limit, 120 s read timeout. Security headers: CSP (no inline scripts), X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy.", files:["frontend/Dockerfile","frontend/nginx.conf","frontend/security-headers.conf"], reqs:["NFR-03","NFR-11"]},
+        {id:"api", x:500, y:240, w:200, h:64, label:"backend container", sub:"FastAPI · non-root", group:"api", phaseOf:6,
+          d:"python:3.12-slim, runs as user smartpdf (uid 10001), JSON logs, health check on /api/v1/health. Port 8000 is not published. Trusts X-Real-IP only because TRUST_PROXY_HEADERS=true in compose.", files:["backend/Dockerfile","docker-compose.yml"], reqs:["NFR-03","NFR-11"]},
+        {id:"guard", x:500, y:60, w:200, h:64, label:"AI cost guard", sub:"10/min/client · 300/day", group:"aws", phaseOf:6,
+          d:"Sliding-window limits on chat and study-tool requests, checked before Bedrock is called. Over the limit: 429 RATE_LIMITED + Retry-After; counted in /metrics.", files:["backend/app/core/rate_limit.py","backend/app/api/deps.py"], reqs:["NFR-10"]},
+        {id:"vol", x:500, y:420, w:200, h:64, label:"smartpdf-data volume", sub:"SQLite metadata + chat", group:"data", phaseOf:6,
+          d:"Survives container rebuilds. Back up with docker compose cp."},
+        {id:"creds", x:770, y:420, w:200, h:64, label:"~/.aws (read-only)", sub:"or EC2 instance role", group:"data", phaseOf:6,
+          d:"Credentials are mounted read-only or come from an instance role — never baked into images or committed.", files:["infra/iam-policy.json","docs/DEPLOYMENT.md"], reqs:["NFR-03"]},
+        {id:"aws", x:770, y:240, w:200, h:64, label:"AWS", sub:"S3 · Bedrock KB · Nova Lite", group:"ai", phaseOf:2,
+          d:"Least-privilege IAM policy: S3 objects under documents/*, the one Knowledge Base, RetrieveAndGenerate and InvokeModel on Nova Lite only."},
+        {id:"smoke", x:770, y:60, w:200, h:64, label:"smoke_test.py", sub:"real-AWS latency check", group:"api", phaseOf:6,
+          d:"Uploads a PDF, waits for indexing, asks a question, runs a study tool and prints timings and page citations — the way to verify NFR-01 once AWS is set up.", files:["scripts/smoke_test.py"], reqs:["NFR-01"]}
+      ],
+      edges: [
+        {id:"d1", from:"browser", to:"nginx", label:":8080"},
+        {id:"d2", from:"nginx", to:"api", label:"/api/ proxy"},
+        {id:"d3", from:"api", to:"guard", label:"AI requests"},
+        {id:"d4", from:"api", to:"vol"},
+        {id:"d5", from:"api", to:"aws", label:"boto3"},
+        {id:"d6", from:"creds", to:"api", label:"credentials"},
+        {id:"d7", from:"smoke", to:"nginx", label:"HTTP"}
+      ],
+      flows: {
+        "A question in production": [
+          {t:"Browser posts a question to /api/v1/… on port 8080.", n:["browser","nginx"], e:["d1"]},
+          {t:"nginx adds X-Real-IP and X-Request-ID and proxies to the private backend.", n:["nginx","api"], e:["d2"]},
+          {t:"The cost guard checks the per-client and daily limits before any Bedrock call.", n:["api","guard"], e:["d3"]},
+          {t:"Allowed: boto3 uses the read-only credentials / instance role to call Bedrock.", n:["api","aws","creds"], e:["d5","d6"]},
+          {t:"The answer is stored in SQLite on the volume and returned with security headers.", n:["api","vol","nginx","browser"], e:["d4","d2","d1"]}
+        ]
+      }
+    },
+    {
+      id: "ci", label: "CI pipeline", type: "graph",
+      desc: "GitHub Actions on every push to master / feature/** and on pull requests. No AWS credentials, no Bedrock calls.",
+      width: 1120, height: 420,
+      nodes: [
+        {id:"push", x:20, y:170, w:150, h:64, label:"git push / PR", group:"client", d:"Triggers .github/workflows/ci.yml (concurrency cancels outdated runs).", files:[".github/workflows/ci.yml"]},
+        {id:"be", x:240, y:60, w:220, h:64, label:"Backend", sub:"ruff · pytest (91, ≥80 % cov)", group:"api", phaseOf:6,
+          d:"Python 3.12, pip cache. AWS mocked with moto and botocore Stubber.", reqs:["NFR-06"]},
+        {id:"fe", x:240, y:280, w:220, h:64, label:"Frontend", sub:"ESLint · Vitest (31) · build", group:"client", phaseOf:6,
+          d:"Node 22, npm ci with cache.", reqs:["NFR-06"]},
+        {id:"e2e", x:560, y:60, w:240, h:64, label:"End-to-end", sub:"Playwright desktop + mobile (8)", group:"ai", phaseOf:6,
+          d:"scripts/e2e.sh starts moto S3, the real FastAPI app and the production React build, then runs upload / validation / delete / demo-mode scenarios. Report uploaded on failure.", files:["scripts/e2e.sh","frontend/e2e/smartpdf.spec.js","frontend/playwright.config.js"], reqs:["NFR-06"]},
+        {id:"dk", x:560, y:280, w:240, h:64, label:"Docker", sub:"build · up --wait · smoke", group:"aws", phaseOf:6,
+          d:"Builds both images, starts the stack and checks /healthz, /api/v1/health, the HTML and the CSP header through nginx.", reqs:["NFR-11"]},
+        {id:"ok", x:900, y:170, w:180, h:64, label:"✔ Green build", group:"api", d:"All four jobs must pass before merging."}
+      ],
+      edges: [
+        {id:"c1", from:"push", to:"be"},{id:"c2", from:"push", to:"fe"},
+        {id:"c3", from:"be", to:"e2e"},{id:"c4", from:"fe", to:"e2e"},
+        {id:"c5", from:"be", to:"dk"},{id:"c6", from:"fe", to:"dk"},
+        {id:"c7", from:"e2e", to:"ok"},{id:"c8", from:"dk", to:"ok"}
+      ],
+      flows: {
+        "Pipeline": [
+          {t:"A push starts backend and frontend jobs in parallel.", n:["push","be","fe"], e:["c1","c2"]},
+          {t:"When both pass, end-to-end and Docker jobs run in parallel.", n:["be","fe","e2e","dk"], e:["c3","c4","c5","c6"]},
+          {t:"All green → safe to merge.", n:["e2e","dk","ok"], e:["c7","c8"]}
+        ]
+      }
+    },
+    {
+      id: "seq", label: "Rate-limited request", type: "sequence",
+      desc: "What happens on the 11th question within a minute from the same client.",
+      parts: ["Browser","nginx","Middleware","Cost guard","ChatService","Bedrock"],
+      msgs: [
+        {f:0,t:1,l:"POST /api/v1/…/chat"},
+        {f:1,t:2,l:"proxy + X-Real-IP"},
+        {f:2,t:3,l:"check(client ip)"},
+        {f:3,t:2,l:"limit hit → 429 + Retry-After"},
+        {f:2,t:1,l:"RATE_LIMITED (request_id)"},
+        {f:1,t:0,l:"UI: “Too many questions…”"}
+      ]
+    }
+  ],
+  links: [
+    ["Phase 0 · Architecture","phase-0-architecture.html"],
+    ["Phase 1 · Backend & upload","phase-1-backend-upload.html"],
+    ["Phase 2 · Document processing","phase-2-document-processing.html"],
+    ["Phase 3 · RAG chat","phase-3-rag-chat.html"],
+    ["Phase 4 · React UI","phase-4-frontend.html"],
+    ["Phase 5 · Study tools","phase-5-study-tools.html"],
+    ["Phase 6 · Deploy","phase-6-hardening-deploy.html"]
+  ]
+};
+</script>
+
+<script>
+/* ===================== DIAGRAM ENGINE (shared across phases) ===================== */
+(function(){
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = id => document.getElementById(id);
+  const el = (tag, attrs={}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const D = DIAGRAM;
+  let view = null, steps = [], stepIdx = -1, timer = null;
+
+  // Header
+  $("title").textContent = D.title;
+  $("goal").textContent = D.goal;
+  const meta = $("meta");
+  const chip = html => { const s = document.createElement("span"); s.className="chip"; s.innerHTML = html; meta.appendChild(s); };
+  chip("Branch <code>" + D.branch + "</code>");
+  (D.reqs||[]).forEach(r => chip(r));
+  $("footer").innerHTML = "Other diagrams: " + D.links.map(([t,h]) => `<a href="${h}">${t}</a>`).join(" · ");
+
+  // Tabs
+  D.views.forEach((v,i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role","tab"); b.textContent = v.label; b.dataset.id = v.id;
+    b.addEventListener("click", () => show(v.id));
+    $("tabs").appendChild(b);
+  });
+
+  function stateOf(n){
+    if (n.phaseOf === undefined) return "";
+    if (n.phaseOf === D.phase) return "new";
+    return n.phaseOf < D.phase ? "done" : "planned";
+  }
+  const fill = g => `var(--g-${g||"client"})`;
+  const stroke = g => `var(--g-${g||"client"}-s)`;
+
+  function border(n, tx, ty){
+    // intersection of the line (center → target) with node rectangle
+    const cx = n.x + n.w/2, cy = n.y + n.h/2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx,cy];
+    const sx = (n.w/2) / Math.abs(dx || 1e-9), sy = (n.h/2) / Math.abs(dy || 1e-9);
+    const s = Math.min(sx, sy);
+    return [cx + dx*s, cy + dy*s];
+  }
+
+  function renderGraph(v){
+    const svg = el("svg", {viewBox:`0 0 ${v.width} ${v.height}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["arr","var(--muted)"],["arrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto-start-reverse"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const byId = Object.fromEntries(v.nodes.map(n => [n.id,n]));
+    const eg = el("g", {}, svg);
+    v.edges.forEach(e => {
+      const a = byId[e.from], b = byId[e.to];
+      const [x1,y1] = border(a, b.x+b.w/2, b.y+b.h/2);
+      const [x2,y2] = border(b, a.x+a.w/2, a.y+a.h/2);
+      const g = el("g", {class:"edge", "data-id":e.id}, eg);
+      el("path", {d:`M${x1},${y1} L${x2},${y2}`, "marker-end":"url(#arr)"}, g);
+      if (e.label){
+        const t = el("text", {x:(x1+x2)/2, y:(y1+y2)/2 - 5, "text-anchor":"middle"}, g);
+        t.textContent = e.label;
+      }
+    });
+    v.nodes.forEach(n => {
+      const g = el("g", {class:`node ${stateOf(n)}`, "data-id":n.id, tabindex:0, role:"button",
+        "aria-label": n.label + (n.sub ? ", " + n.sub : "")}, svg);
+      el("rect", {x:n.x, y:n.y, width:n.w, height:n.h, rx:10, fill:fill(n.group), stroke:stroke(n.group)}, g);
+      const t = el("text", {x:n.x+n.w/2, y:n.y + (n.sub? n.h/2 - 4 : n.h/2 + 5), "text-anchor":"middle", "font-weight":600}, g);
+      t.textContent = n.label;
+      if (n.sub){ const s = el("text", {class:"sub", x:n.x+n.w/2, y:n.y+n.h/2+13, "text-anchor":"middle"}, g); s.textContent = n.sub; }
+      if (n.phaseOf !== undefined){
+        const p = el("text", {class:"sub", x:n.x+n.w-8, y:n.y+14, "text-anchor":"end"}, g); p.textContent = "P" + n.phaseOf;
+      }
+      const pick = () => select(n, g);
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", ev => { if (ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); pick(); }});
+    });
+    return svg;
+  }
+
+  function renderSequence(v){
+    const colW = 140, top = 50, rowH = 40, pad = 70;
+    const W = pad*2 + colW*(v.parts.length-1), H = top + 30 + rowH*v.msgs.length + 20;
+    const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["sarr","var(--muted)"],["sarrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const X = i => pad + i*colW;
+    v.parts.forEach((p,i) => {
+      el("line", {class:"seq-life", x1:X(i), y1:top+20, x2:X(i), y2:H-10}, svg);
+      const g = el("g", {class:"node"}, svg);
+      el("rect", {x:X(i)-60, y:top-22, width:120, height:40, rx:8, fill:"var(--surface-2)", stroke:"var(--border)"}, g);
+      const t = el("text", {x:X(i), y:top+3, "text-anchor":"middle", "font-weight":600}, g); t.textContent = p;
+    });
+    v.msgs.forEach((m,i) => {
+      const y = top + 50 + i*rowH;
+      const g = el("g", {class:"seq-msg", "data-i":i}, svg);
+      const dir = m.t > m.f ? 1 : -1;
+      el("line", {x1:X(m.f), y1:y, x2:X(m.t) - dir*2, y2:y, "marker-end":"url(#sarr)"}, g);
+      const t = el("text", {x:(X(m.f)+X(m.t))/2, y:y-6, "text-anchor":"middle"}, g); t.textContent = m.l;
+      const n = el("text", {class:"num", x:Math.min(X(m.f),X(m.t)) + 4, y:y+14}, g); n.textContent = i+1;
+    });
+    return svg;
+  }
+
+  function select(n, g){
+    document.querySelectorAll(".node.sel").forEach(x => x.classList.remove("sel"));
+    if (g) g.classList.add("sel");
+    const st = stateOf(n);
+    const stLabel = {new:"New in this phase", done:"Delivered earlier", planned:"Planned"}[st] || "";
+    $("detail").innerHTML =
+      `<h2>${n.label}</h2>` +
+      (n.sub ? `<div class="tag">${n.sub}</div>` : "") +
+      (n.phaseOf !== undefined ? `<div class="tag">Phase ${n.phaseOf} · ${stLabel}</div>` : "") +
+      `<p>${n.d || ""}</p>` +
+      (n.files && n.files.length ? `<strong>Files / branch</strong><ul>${n.files.map(f=>`<li><code>${f}</code></li>`).join("")}</ul>` : "") +
+      (n.reqs && n.reqs.length ? `<strong>Requirements</strong><div>${n.reqs.map(r=>`<span class="tag">${r}</span>`).join("")}</div>` : "");
+  }
+
+  function clearHL(){
+    document.querySelectorAll("#canvas .hl, #canvas .dim").forEach(x => x.classList.remove("hl","dim"));
+    document.querySelectorAll("#canvas .edge path, #canvas .seq-msg line").forEach(p => {
+      p.setAttribute("marker-end", p.closest(".seq-msg") ? "url(#sarr)" : "url(#arr)");
+    });
+  }
+
+  function applyStep(){
+    clearHL();
+    const total = steps.length;
+    $("prev").disabled = stepIdx <= 0;
+    $("next").disabled = stepIdx >= total-1;
+    if (stepIdx < 0){ $("stepText").textContent = total ? `Press Next or Play to walk through ${total} steps.` : "No step-through for this view."; return; }
+    const s = steps[stepIdx];
+    $("stepText").textContent = `Step ${stepIdx+1}/${total}: ${s.t}`;
+    if (view.type === "graph"){
+      document.querySelectorAll("#canvas .edge").forEach(e => e.classList.add("dim"));
+      (s.n||[]).forEach(id => { const g = document.querySelector(`#canvas .node[data-id="${id}"]`); if (g) g.classList.add("hl"); });
+      (s.e||[]).forEach(id => { const g = document.querySelector(`#canvas .edge[data-id="${id}"]`);
+        if (g){ g.classList.remove("dim"); g.classList.add("hl"); g.querySelector("path").setAttribute("marker-end","url(#arrhl)"); } });
+    } else {
+      document.querySelectorAll("#canvas .seq-msg").forEach((g,i) => {
+        if (i === stepIdx){ g.classList.add("hl"); g.querySelector("line").setAttribute("marker-end","url(#sarrhl)"); }
+        else if (i > stepIdx) g.classList.add("dim");
+      });
+    }
+  }
+
+  function stop(){ if (timer){ clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; } }
+
+  function loadFlow(){
+    stop();
+    if (view.type === "sequence") steps = view.msgs.map((m,i) => ({t: `${view.parts[m.f]} → ${view.parts[m.t]}: ${m.l}`}));
+    else steps = (view.flows && view.flows[$("flow").value]) || [];
+    stepIdx = -1; applyStep();
+    const has = steps.length > 0;
+    ["prev","next","play","reset"].forEach(id => $(id).style.display = has ? "" : "none");
+  }
+
+  function show(id){
+    stop();
+    view = D.views.find(v => v.id === id);
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.id === id));
+    $("viewDesc").textContent = view.desc || "";
+    const c = $("canvas"); c.innerHTML = "";
+    c.appendChild(view.type === "sequence" ? renderSequence(view) : renderGraph(view));
+    const flows = view.flows ? Object.keys(view.flows) : [];
+    $("flowWrap").style.display = flows.length ? "" : "none";
+    $("flow").innerHTML = flows.map(f => `<option>${f}</option>`).join("");
+    loadFlow();
+  }
+
+  $("flow").addEventListener("change", loadFlow);
+  $("prev").addEventListener("click", () => { stop(); if (stepIdx > 0){ stepIdx--; applyStep(); } });
+  $("next").addEventListener("click", () => { stop(); if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } });
+  $("reset").addEventListener("click", () => { stop(); stepIdx = -1; applyStep(); });
+  $("play").addEventListener("click", () => {
+    if (timer){ stop(); return; }
+    if (stepIdx >= steps.length-1) stepIdx = -1;
+    $("play").textContent = "❚❚ Pause";
+    const tick = () => { if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } else stop(); };
+    tick(); timer = setInterval(tick, 1800);
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest && ev.target.closest("select")) return;
+    if (ev.key === "ArrowRight") $("next").click();
+    if (ev.key === "ArrowLeft") $("prev").click();
+  });
+
+  show(D.views[0].id);
+})();
+</script>
+</body>
+</html>

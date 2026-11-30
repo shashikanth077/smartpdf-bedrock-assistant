@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     rag_action_number_of_results: int = Field(default=12, ge=1, le=50)
     rag_action_max_tokens: int = Field(default=1000, ge=64, le=4096)
 
+    # Cost guard for AI endpoints (0 disables a limit)
+    ai_requests_per_minute_per_client: int = Field(default=10, ge=0)
+    ai_requests_per_day: int = Field(default=300, ge=0)
+    # Only enable behind a trusted reverse proxy (docker-compose nginx sets X-Real-IP).
+    trust_proxy_headers: bool = False
+
     # Observability (NFR-05)
     log_level: str = "INFO"
     log_format: Literal["text", "json"] = "text"

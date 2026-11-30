@@ -16,8 +16,9 @@ class AppError(Exception):
     status_code: int = 500
     default_message: str = "An unexpected error occurred."
 
-    def __init__(self, message: str | None = None) -> None:
+    def __init__(self, message: str | None = None, headers: dict[str, str] | None = None) -> None:
         self.message = message or self.default_message
+        self.headers = headers
         super().__init__(self.message)
 
 
@@ -61,6 +62,11 @@ class AINotConfiguredError(AppError):
     default_message = "Question answering is not configured on this server yet."
 
 
+class RateLimitedError(AppError):
+    code, status_code = "RATE_LIMITED", 429
+    default_message = "Too many questions. Please wait a moment and try again."
+
+
 class StorageError(AppError):
     code, status_code = "STORAGE_ERROR", 502
     default_message = "Document storage is unavailable. Please try again."
@@ -79,7 +85,11 @@ def error_body(code: str, message: str) -> dict:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content=error_body(exc.code, exc.message))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_body(exc.code, exc.message),
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

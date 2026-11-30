@@ -11,9 +11,11 @@ Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augment
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-116%20passing-brightgreen)
+[![CI](https://github.com/shashikanth077/smartpdf-bedrock-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/shashikanth077/smartpdf-bedrock-assistant/actions/workflows/ci.yml)
+![Tests](https://img.shields.io/badge/tests-130%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/backend%20coverage-98%25-brightgreen)
-![Status](https://img.shields.io/badge/status-Phase%205%20of%206%20complete-blue)
+![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)
+![Status](https://img.shields.io/badge/status-all%206%20phases%20complete-success)
 
 </div>
 
@@ -29,11 +31,11 @@ A student uploads university study material and asks:
 
 | Question | What SmartPDF does |
 |---|---|
-| *What are the main topics covered in this document?* | Retrieves across the whole document and synthesises a topic list |
+| *What are the main topics covered in this document?* | One-click **Main topics** study tool: a numbered topic list |
 | *Explain Chapter 2 in simple language.* | Finds the Chapter 2 passages and simplifies them |
-| *Summarise the entire document.* | Produces a grounded summary |
+| *Summarise the entire document.* | One-click **Summarise** study tool: overview, key points, takeaway |
 | *What is machine learning?* | Answers from the document's own definition |
-| *Give me five important questions from this document.* | Generates study questions from the content |
+| *Give me five important questions from this document.* | One-click study tool: five exam-style questions with short answers |
 
 Every answer comes with **source page references** so you can verify it in the original PDF.
 
@@ -49,9 +51,11 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 | 3 | RAG question answering with page citations | ✅ Done |
 | 4 | React + Bootstrap 5 + SCSS chat interface | ✅ Done |
 | 5 | Study tools: summary, main topics, practice questions; observability | ✅ Done |
-| 6 | Docker, CI, IAM policy, deployment guide | ⏳ Next |
+| 6 | Docker, CI with end-to-end tests, AI cost guard, IAM policy, deployment guide | ✅ Done |
 
 Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)
+
+> **Next step:** connect a real AWS account (see [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md)). Everything is built and tested with AWS mocked; the Bedrock integration has not been run against a live account yet.
 
 ## 🏗️ Architecture
 
@@ -75,7 +79,7 @@ flowchart LR
 **How a question is answered (RAG):**
 1. The PDF is stored in S3 and indexed by a Bedrock Knowledge Base: split into chunks, embedded, stored as vectors with page metadata.
 2. A question is embedded and matched against chunks **from the selected document only**.
-3. The best chunks plus a grounding prompt go to the foundation model (Claude or Amazon Nova).
+3. The best chunks plus a grounding prompt go to the foundation model (Amazon Nova Lite by default; Claude is a config change).
 4. The answer is returned with citations: page number and excerpt.
 
 ### 💸 Built for an AWS free-plan budget
@@ -87,6 +91,7 @@ flowchart LR
 | **Amazon Nova Lite** for answers | Low-cost model, configurable (`BEDROCK_MODEL_ARN`) |
 | **SQLite** for metadata | No database service to pay for |
 | Runs **without AWS** | Documents simply stay `UPLOADED` until a Knowledge Base is configured |
+| **Cost guard** | 10 AI requests per minute per client, 300 per day per server (configurable) |
 
 Details, IAM policy and clean-up steps: [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md)
 
@@ -106,6 +111,10 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 |---|---|
 | [![Phase 4](docs/images/phase-4-frontend.png)](docs/diagrams/phase-4-frontend.html) | [![Phase 5](docs/images/phase-5-study-tools.png)](docs/diagrams/phase-5-study-tools.html) |
 
+| Phase 6 – Hardening & deployment |
+|---|
+| [![Phase 6](docs/images/phase-6-hardening-deploy.png)](docs/diagrams/phase-6-hardening-deploy.html) |
+
 ## 🧰 Tech stack
 
 | Layer | Technology |
@@ -113,13 +122,14 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 | Frontend | React 18 (Vite), Bootstrap 5, SCSS |
 | Backend | Python, FastAPI, Pydantic v2 |
 | AI platform | Amazon Bedrock – Knowledge Bases, RetrieveAndGenerate |
-| Models | Claude / Amazon Nova (generation), Titan Text Embeddings v2 |
+| Models | Amazon Nova Lite (generation, configurable), Titan Text Embeddings v2 |
 | Storage | Amazon S3 (documents), SQLite (metadata) |
 | AWS SDK | Boto3 |
-| Testing | pytest, moto, Vitest, Testing Library |
-| Tooling | ruff, Git + GitHub, Claude Code |
+| Testing | pytest, moto, botocore Stubber, Vitest, Testing Library, Playwright |
+| Delivery | Docker, docker compose, nginx, GitHub Actions |
+| Tooling | ruff, ESLint, Git + GitHub, Claude Code |
 
-## ✅ Features delivered so far
+## ✅ Features by phase
 
 **Phase 1 – Backend & PDF upload**
 - PDF upload with validation: `.pdf` extension, real PDF content (`%PDF-` signature), size limit, empty file
@@ -165,6 +175,15 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - `GET /metrics`: request/error counts, uploads, questions, study tools, Bedrock errors, average latencies
 - 85 backend tests (98% coverage) + 31 frontend tests
 
+**Phase 6 – Hardening & deployment**
+- `docker compose up --build` runs the whole app at http://localhost:8080
+- Backend image runs as a **non-root** user; the API port isn't published, only nginx is
+- nginx serves the React build, proxies `/api`, and sends **CSP** and other security headers (the app uses no inline scripts)
+- **AI cost guard**: per-client and daily limits on questions and study tools, `429` with `Retry-After`
+- **GitHub Actions CI**: backend, frontend, Playwright end-to-end (desktop + mobile, S3 mocked) and Docker smoke-test jobs
+- Least-privilege [`infra/iam-policy.json`](infra/iam-policy.json), [`scripts/smoke_test.py`](scripts/smoke_test.py) for a real-AWS latency check, and a [deployment guide](docs/DEPLOYMENT.md)
+- 91 backend tests (98% coverage) + 31 frontend tests + 8 end-to-end tests
+
 ## 📁 Project structure
 
 ```
@@ -172,13 +191,14 @@ smartpdf-bedrock-assistant/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py            # app factory
-│   │   ├── core/              # settings, error handling
+│   │   ├── core/              # settings, errors, logging, metrics, rate limits
 │   │   ├── api/routes/        # thin HTTP routes
 │   │   ├── services/          # business logic, validation, indexing lifecycle
 │   │   ├── clients/           # boto3 wrappers (S3, Bedrock)
 │   │   ├── repositories/      # document metadata (SQLite)
 │   │   └── schemas/           # Pydantic models
 │   ├── tests/                 # pytest suite
+│   ├── Dockerfile
 │   └── .env.example
 ├── frontend/
 │   ├── src/
@@ -186,25 +206,43 @@ smartpdf-bedrock-assistant/
 │   │   ├── hooks/             # useDocuments, useChat
 │   │   ├── components/        # UploadDropzone, DocumentList, ChatPanel, CitationList…
 │   │   └── styles/            # SCSS partials + Bootstrap overrides
+│   ├── e2e/                   # Playwright end-to-end tests
+│   ├── Dockerfile + nginx.conf
 │   └── .env.example
 ├── docs/
 │   ├── REQUIREMENTS.md        # end-to-end requirements
 │   ├── AWS_SETUP.md           # free-tier friendly AWS guide
+│   ├── DEPLOYMENT.md          # Docker / EC2 deployment and operations
 │   ├── PLAN.md                # phased delivery plan
 │   ├── diagrams/              # interactive HTML diagram per phase
 │   └── images/                # diagram screenshots
+├── infra/iam-policy.json      # least-privilege IAM policy
+├── scripts/                   # e2e.sh, smoke_test.py
+├── docker-compose.yml
+├── .github/workflows/ci.yml   # CI pipeline
 ├── .claude/                   # Claude Code skills and agents
 └── CLAUDE.md                  # project guide for AI-assisted development
 ```
 
 ## 🚀 Getting started
 
-### Prerequisites
+### Quick start with Docker
+
+```bash
+cp backend/.env.example backend/.env   # optional: add your AWS ids (docs/AWS_SETUP.md)
+docker compose up --build
+```
+
+Open http://localhost:8080. Without AWS configured you can upload and manage PDFs, and a banner explains that questions unlock once Bedrock is set up. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for EC2 deployment and operations.
+
+### Local development
+
+Prerequisites:
 - Python 3.11+
 - Node.js 20+
 - An AWS account with Amazon Bedrock access (only to run against real AWS; the tests don't need it)
 
-### Run the backend
+#### Run the backend
 
 ```bash
 cd backend
@@ -219,7 +257,7 @@ uvicorn app.main:create_app --factory --reload --port 8000
 
 API docs (Swagger UI): http://localhost:8000/docs
 
-### Run the frontend
+#### Run the frontend
 
 ```bash
 cd frontend
@@ -240,11 +278,36 @@ cd backend && pytest && ruff check app tests
 cd frontend && npm test && npm run lint
 ```
 
+End-to-end (moto S3 + real API + production React build + Playwright):
+
+```bash
+pip install -r backend/requirements-dev.txt && (cd frontend && npx playwright install chromium)
+```
+
+```bash
+scripts/e2e.sh
+```
+
+After setting up AWS, check the real integration and its latency:
+
+```bash
+python scripts/smoke_test.py --pdf path/to/notes.pdf --cleanup
+```
+
 ### AWS setup
 
 Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedrock models, Knowledge Base with S3 Vectors, a least-privilege IAM policy and clean-up steps. AWS credentials are never stored in the repository; the app uses the standard AWS credential chain.
 
 > The AWS guide is written for a free-plan account but has not been run against a live account yet.
+
+## 🛡️ Security & cost protections
+
+- Uploads are validated (extension, PDF signature, size) and file names sanitised; PDFs are encrypted at rest in S3
+- Every Bedrock search is filtered to the selected document
+- AI endpoints have per-client and daily request limits (`429 RATE_LIMITED` with `Retry-After`)
+- Containers: non-root API, private backend port, nginx with CSP, `X-Frame-Options`, `nosniff` and `Referrer-Policy`
+- No credentials in code or images; least-privilege IAM policy in [`infra/iam-policy.json`](infra/iam-policy.json)
+- Every request is traceable by `X-Request-ID` across logs and error responses
 
 ## 🔌 API
 
@@ -264,6 +327,8 @@ Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedroc
 | `GET` | `/api/v1/actions` | List study tools | 5 ✅ |
 | `POST` | `/api/v1/documents/{id}/actions/{action}` | Run `summary`, `topics` or `questions` | 5 ✅ |
 | `GET` | `/api/v1/metrics` | Counters and average latencies | 5 ✅ |
+
+Questions and study tools can return `429 RATE_LIMITED` when the cost guard limits are reached (Phase 6).
 
 Example upload:
 
