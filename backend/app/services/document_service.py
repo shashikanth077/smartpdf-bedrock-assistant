@@ -6,9 +6,10 @@ import uuid
 from datetime import UTC, datetime
 
 from app.clients.s3_client import S3Client
-from app.core.errors import DocumentNotFoundError
+from app.core.errors import DocumentNotFoundError, InvalidStateError
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import Document, DocumentStatus
+from app.services.ingestion_service import IngestionService
 from app.services.pdf_validation import sanitize_filename, validate_pdf
 
 logger = logging.getLogger(__name__)
@@ -16,10 +17,16 @@ logger = logging.getLogger(__name__)
 
 class DocumentService:
     def __init__(
-        self, repository: DocumentRepository, storage: S3Client, s3_prefix: str, max_bytes: int
+        self,
+        repository: DocumentRepository,
+        storage: S3Client,
+        ingestion: IngestionService,
+        s3_prefix: str,
+        max_bytes: int,
     ) -> None:
         self._repo = repository
         self._storage = storage
+        self._ingestion = ingestion
         self._prefix = s3_prefix.strip("/")
         self._max_bytes = max_bytes
 
@@ -39,7 +46,7 @@ class DocumentService:
         )
         self._repo.add(doc)
         logger.info("Uploaded document id=%s size=%d", doc_id, len(data))
-        return doc
+        return self._ingestion.start(doc)  # FR-02.1; stays UPLOADED if it cannot start
 
     def list(self) -> list[Document]:
         return self._repo.list()
@@ -50,8 +57,26 @@ class DocumentService:
             raise DocumentNotFoundError()
         return doc
 
+    def refresh_status(self, doc_id: str) -> Document:
+        return self._ingestion.refresh(self.get(doc_id))
+
+    def reindex(self, doc_id: str) -> Document:
+        """Retry indexing for a FAILED (or not yet started) document."""
+        doc = self.get(doc_id)
+        if doc.status not in (DocumentStatus.FAILED, DocumentStatus.UPLOADED):
+            raise InvalidStateError("Only failed or not-yet-indexed documents can be re-indexed.")
+        if not self._ingestion.enabled:
+            raise InvalidStateError("Indexing is not configured on this server.")
+        doc = doc.model_copy(
+            update={"status": DocumentStatus.UPLOADED, "error_message": None,
+                    "updated_at": datetime.now(UTC)}
+        )
+        self._repo.update(doc)
+        return self._ingestion.start(doc, raise_on_conflict=True)
+
     def delete(self, doc_id: str) -> None:
         doc = self.get(doc_id)
         self._storage.delete(doc.s3_key)
         self._repo.delete(doc.id)
+        self._ingestion.sync_after_delete()
         logger.info("Deleted document id=%s", doc_id)

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     database_path: str = "./data/smartpdf.db"
 
     @property
+    def kb_configured(self) -> bool:
+        return bool(self.bedrock_kb_id and self.bedrock_data_source_id)
+
+    @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
 

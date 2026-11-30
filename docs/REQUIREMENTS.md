@@ -79,7 +79,9 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 | FR-02.2 | Chunking + embeddings handled by Bedrock KB (configured chunking strategy, embedding model e.g. Titan Text Embeddings v2). | KB data source configured per `infra/` docs. |
 | FR-02.3 | Track ingestion status by polling `GetIngestionJob`. | `GET /documents/{id}/status` returns `INDEXING`/`READY`/`FAILED` + failure reasons. |
 | FR-02.4 | Document becomes queryable only when `READY`. | Asking on non-ready doc → HTTP 409 `DOCUMENT_NOT_READY`. |
-| FR-02.5 | Concurrent uploads do not start overlapping ingestion jobs that fail. | Jobs serialized/queued; conflict retried. |
+| FR-02.5 | Concurrent uploads do not start overlapping ingestion jobs that fail. | `ConflictException` never fails an upload; document stays `UPLOADED` and the next status poll starts its job. |
+| FR-02.6 | App works without AWS configured (local development). | No KB ids → documents stay `UPLOADED`; no errors. |
+| FR-02.7 | Failed indexing can be retried. | `POST /documents/{id}/reindex` on `FAILED`/`UPLOADED` → `INDEXING`. |
 
 ### FR-03: Ask Questions
 | ID | Requirement | Acceptance criteria |
@@ -132,7 +134,7 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 | NFR-06 | Testability | Backend ≥ 80 % line coverage; AWS mocked with `moto` / `botocore.stub.Stubber`; frontend component tests with Vitest + Testing Library. |
 | NFR-07 | Maintainability | Layered backend (routes → services → clients/repositories); typed with Pydantic; ruff lint. |
 | NFR-08 | Accessibility | WCAG 2.1 AA: labelled inputs, keyboard navigation, focus management in chat. |
-| NFR-09 | Cost | Default to cost-efficient model (Amazon Nova Lite / Claude Haiku); configurable. |
+| NFR-09 | Cost | Must run on an AWS free-plan account budget: S3 Vectors (not OpenSearch Serverless), Titan Embeddings v2, Amazon Nova Lite by default; model configurable; documented cleanup. |
 
 ---
 
@@ -162,6 +164,7 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | GET | `/api/v1/documents/{id}` | Document detail | 1 |
 | DELETE | `/api/v1/documents/{id}` | Delete document | 1 |
 | GET | `/api/v1/documents/{id}/status` | Refresh ingestion status | 2 |
+| POST | `/api/v1/documents/{id}/reindex` | Retry a failed / not-started indexing | 2 |
 | POST | `/api/v1/documents/{id}/chat` | Ask a question | 3 |
 | POST | `/api/v1/documents/{id}/actions/{action}` | summary / topics / questions | 5 |
 
@@ -202,7 +205,7 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | `S3_PREFIX` | `documents` | Key prefix |
 | `BEDROCK_KB_ID` | – | Knowledge Base id |
 | `BEDROCK_DATA_SOURCE_ID` | – | KB S3 data source id |
-| `BEDROCK_MODEL_ARN` | Nova Lite / Claude Haiku ARN | Generation model |
+| `BEDROCK_MODEL_ARN` | Amazon Nova Lite ARN (see `docs/AWS_SETUP.md`) | Generation model; Nova chosen for free-tier cost |
 | `MAX_UPLOAD_MB` | `20` | Upload limit |
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed origins |
 | `DATABASE_PATH` | `./data/smartpdf.db` | SQLite metadata |
@@ -219,6 +222,8 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | `FILE_TOO_LARGE` | 413 | Exceeds limit |
 | `DOCUMENT_NOT_FOUND` | 404 | Unknown id |
 | `DOCUMENT_NOT_READY` | 409 | Not indexed yet |
+| `INGESTION_IN_PROGRESS` | 409 | Another KB sync is running (reindex) |
+| `INVALID_STATE` | 409 | Action not allowed in current document state |
 | `STORAGE_ERROR` | 502 | S3 failure |
 | `BEDROCK_ERROR` | 502 | Bedrock failure |
 | `VALIDATION_ERROR` | 422 | Request body invalid |

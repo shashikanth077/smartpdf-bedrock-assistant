@@ -37,6 +37,23 @@ def get_document(
     return DocumentOut.model_validate(service.get(document_id))
 
 
+@router.get("/{document_id}/status", response_model=DocumentOut)
+def get_document_status(
+    document_id: str, service: DocumentService = Depends(get_document_service)
+) -> DocumentOut:
+    """Refresh indexing status from Bedrock (poll until READY or FAILED)."""
+    return DocumentOut.model_validate(service.refresh_status(document_id))
+
+
+@router.post(
+    "/{document_id}/reindex", response_model=DocumentOut, status_code=status.HTTP_202_ACCEPTED
+)
+def reindex_document(
+    document_id: str, service: DocumentService = Depends(get_document_service)
+) -> DocumentOut:
+    return DocumentOut.model_validate(service.reindex(document_id))
+
+
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
     document_id: str, service: DocumentService = Depends(get_document_service)
