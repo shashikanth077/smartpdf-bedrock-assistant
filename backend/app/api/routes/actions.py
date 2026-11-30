@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Body, Depends
 
-from app.api.deps import get_chat_service
+from app.api.deps import enforce_ai_rate_limit, get_chat_service
 from app.schemas.chat import ActionRequest, ChatMessageOut, StudyActionOut
 from app.services.chat_service import ChatService
 from app.services.study_actions import STUDY_ACTIONS, StudyActionKey
@@ -17,7 +17,11 @@ def list_study_actions() -> list[StudyActionOut]:
     ]
 
 
-@router.post("/documents/{document_id}/actions/{action}", response_model=ChatMessageOut)
+@router.post(
+    "/documents/{document_id}/actions/{action}",
+    response_model=ChatMessageOut,
+    dependencies=[Depends(enforce_ai_rate_limit)],
+)
 def run_study_action(
     document_id: str,
     action: StudyActionKey,

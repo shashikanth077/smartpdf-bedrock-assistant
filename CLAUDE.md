@@ -52,6 +52,10 @@ ruff check app tests        # lint
 uvicorn app.main:create_app --factory --reload --port 8000
 ```
 Frontend (Phase 4+): `cd frontend && npm install && npm run dev | npm test | npm run lint`.
+End-to-end: `scripts/e2e.sh` (moto S3 + API + Playwright; in this sandbox set
+`PW_CHROMIUM_PATH=/opt/pw-browsers/chromium PYTHON=backend/.venv/bin/python`).
+Full stack: `docker compose up --build` → http://localhost:8080. Real-AWS check:
+`python scripts/smoke_test.py --pdf <file>`. CI: `.github/workflows/ci.yml`.
 
 ## Conventions
 - Python: type hints everywhere, ruff (line length 100), no bare `except`.

@@ -24,6 +24,8 @@ description: Start, execute and finish a SmartPDF delivery phase – creates the
 
 ## Finish (Definition of Done)
 1. `cd backend && pytest && ruff check app tests` (and `npm test && npm run lint` for frontend).
+   Run `scripts/e2e.sh` when UI or API behaviour changed; CI (`.github/workflows/ci.yml`) runs
+   all of this plus a Docker smoke test on push.
 2. Create `docs/diagrams/phase-<n>-<slug>.html` using the `phase-diagram` skill.
 3. Update the status column in `docs/PLAN.md` (this phase ✅, next phase ⏳ Next).
 4. Update `README.md` (it's the owner's public GitHub showcase, so keep it polished):

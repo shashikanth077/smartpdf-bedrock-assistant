@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api.deps import get_chat_service
+from app.api.deps import enforce_ai_rate_limit, get_chat_service
 from app.schemas.chat import ChatHistory, ChatMessageOut, ChatRequest
 from app.services.chat_service import ChatService
 
@@ -11,7 +11,9 @@ def _out(msg) -> ChatMessageOut:
     return ChatMessageOut(**msg.model_dump(exclude={"document_id"}))
 
 
-@router.post("", response_model=ChatMessageOut)
+@router.post(
+    "", response_model=ChatMessageOut, dependencies=[Depends(enforce_ai_rate_limit)]
+)
 def ask_question(
     document_id: str, body: ChatRequest, service: ChatService = Depends(get_chat_service)
 ) -> ChatMessageOut:
