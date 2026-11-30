@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  SmartPDF - GitHub Actions OIDC provider and a read-only role for the AWS verify workflow.
+  The OIDC provider is account-wide; set CreateOidcProvider=false if
+  token.actions.githubusercontent.com already exists in the account.
+
+Parameters:
+  GitHubOrg:
+    Type: String
+    Default: shashikanth077
+  GitHubRepo:
+    Type: String
+    Default: smartpdf-bedrock-assistant
+  GitHubEnvironment:
+    Type: String
+    Default: aws
+    Description: GitHub Environment name the workflow runs in (the sub claim is scoped to it).
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+  BucketName:
+    Type: String
+    Description: Document bucket (S3_BUCKET)
+  KnowledgeBaseId:
+    Type: String
+    Description: BEDROCK_KB_ID
+  FoundationModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  VerifyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: smartpdf-github-actions-verify
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOrg}/${GitHubRepo}:environment:${GitHubEnvironment}
+      Policies:
+        - PolicyName: smartpdf-verify-readonly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: BucketList
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${BucketName}
+              - Sid: KnowledgeBaseRead
+                Effect: Allow
+                Action:
+                  - bedrock:GetKnowledgeBase
+                  - bedrock:GetDataSource
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+              - Sid: ModelRead
+                Effect: Allow
+                Action:
+                  - bedrock:GetFoundationModel
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${FoundationModelId}
+
+Outputs:
+  RoleArn:
+    Description: Set as the GitHub Actions variable AWS_ROLE_ARN
+    Value: !GetAtt VerifyRole.Arn
