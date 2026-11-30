@@ -11,6 +11,14 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: smartpdf-bedrock-assistant
+  GitHubOwnerId:
+    Type: String
+    Default: "57744709"
+    Description: Numeric GitHub owner id (GitHub's ID-based OIDC subject format).
+  GitHubRepoId:
+    Type: String
+    Default: "1478095500"
+    Description: Numeric GitHub repository id (GitHub's ID-based OIDC subject format).
   GitHubEnvironment:
     Type: String
     Default: aws
@@ -56,7 +64,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOrg}/${GitHubRepo}:environment:${GitHubEnvironment}
+                token.actions.githubusercontent.com:sub:
+                  # Name-based format (older) and ID-based format (current GitHub default)
+                  - !Sub repo:${GitHubOrg}/${GitHubRepo}:environment:${GitHubEnvironment}
+                  - !Sub repo:${GitHubOrg}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:environment:${GitHubEnvironment}
       Policies:
         - PolicyName: smartpdf-verify-readonly
           PolicyDocument:
