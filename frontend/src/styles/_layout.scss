@@ -1,0 +1,18 @@
+body {
+  background: var(--bs-tertiary-bg);
+  min-height: 100vh;
+}
+
+.app-header {
+  background: var(--bs-body-bg);
+}
+
+.chat-card {
+  height: calc(100vh - 8rem);
+  min-height: 32rem;
+  overflow: hidden;
+
+  @include media-breakpoint-down(lg) {
+    height: 75vh;
+  }
+}

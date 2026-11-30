@@ -102,9 +102,10 @@ class FakeRag:
 
     def __init__(self):
         self.calls: list[tuple[str, str, str | None]] = []
+        self.overrides: list[dict] = []
         self.fail = False
 
-    def ask(self, question, source_uri, session_id=None):
+    def ask(self, question, source_uri, session_id=None, **overrides):
         from app.clients.bedrock_rag_client import RagAnswer
         from app.core.errors import BedrockError
         from app.schemas.chat import Citation
@@ -112,6 +113,7 @@ class FakeRag:
         if self.fail:
             raise BedrockError()
         self.calls.append((question, source_uri, session_id))
+        self.overrides.append(overrides)
         return RagAnswer(
             answer="Machine learning lets computers learn patterns from data.",
             session_id=session_id or "sess-1",

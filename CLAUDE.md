@@ -27,7 +27,7 @@ Knowledge Bases) with page citations.
 ```
 backend/app/
   main.py            # app factory: create_app()
-  core/              # config (Settings), errors (AppError + handlers), logging
+  core/              # config, errors (AppError + handlers), logging, metrics, middleware
   api/routes/        # thin FastAPI routers – no AWS calls here
   services/          # business logic (validation, orchestration)
   clients/           # boto3 wrappers (S3, Bedrock agent, Bedrock agent runtime)
@@ -38,7 +38,8 @@ backend/tests/       # pytest; AWS mocked with moto / botocore Stubber
 - Routes depend on services through `app/api/deps.py` (FastAPI `Depends`) so tests can override.
 - All errors raise `AppError` subclasses → JSON `{"error": {"code", "message"}}`.
 - Never hard-code AWS ids/regions; read from `Settings` (env vars, see `backend/.env.example`).
-- Never log file contents or credentials.
+- Never log file contents or credentials. Log with `extra={...}` structured fields; the
+  request id is added automatically (`app/core/logging.py`).
 - Bedrock KB retrieval must always filter by the document's source URI
   (`x-amz-bedrock-kb-source-uri`) so answers are scoped to the selected document.
 

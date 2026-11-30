@@ -88,7 +88,14 @@ class BedrockRagClient:
         self._max_tokens = max_tokens
         self._temperature = temperature
 
-    def _config(self, source_uri: str) -> dict[str, Any]:
+    def _config(
+        self,
+        source_uri: str,
+        *,
+        prompt_template: str | None = None,
+        number_of_results: int | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
         return {
             "type": "KNOWLEDGE_BASE",
             "knowledgeBaseConfiguration": {
@@ -96,15 +103,15 @@ class BedrockRagClient:
                 "modelArn": self._model_arn,
                 "retrievalConfiguration": {
                     "vectorSearchConfiguration": {
-                        "numberOfResults": self._n,
+                        "numberOfResults": number_of_results or self._n,
                         "filter": {"equals": {"key": SOURCE_URI_KEY, "value": source_uri}},
                     }
                 },
                 "generationConfiguration": {
-                    "promptTemplate": {"textPromptTemplate": PROMPT_TEMPLATE},
+                    "promptTemplate": {"textPromptTemplate": prompt_template or PROMPT_TEMPLATE},
                     "inferenceConfig": {
                         "textInferenceConfig": {
-                            "maxTokens": self._max_tokens,
+                            "maxTokens": max_tokens or self._max_tokens,
                             "temperature": self._temperature,
                         }
                     },
@@ -112,25 +119,42 @@ class BedrockRagClient:
             },
         }
 
-    def _call(self, question: str, source_uri: str, session_id: str | None) -> dict[str, Any]:
+    def _call(
+        self, question: str, source_uri: str, session_id: str | None, overrides: dict[str, Any]
+    ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "input": {"text": question},
-            "retrieveAndGenerateConfiguration": self._config(source_uri),
+            "retrieveAndGenerateConfiguration": self._config(source_uri, **overrides),
         }
         if session_id:
             kwargs["sessionId"] = session_id
         return self._client.retrieve_and_generate(**kwargs)
 
-    def ask(self, question: str, source_uri: str, session_id: str | None = None) -> RagAnswer:
+    def ask(
+        self,
+        question: str,
+        source_uri: str,
+        session_id: str | None = None,
+        *,
+        prompt_template: str | None = None,
+        number_of_results: int | None = None,
+        max_tokens: int | None = None,
+    ) -> RagAnswer:
+        """Answer from one document. Optional overrides are used by the study tools (FR-05)."""
+        overrides = {
+            "prompt_template": prompt_template,
+            "number_of_results": number_of_results,
+            "max_tokens": max_tokens,
+        }
         try:
             try:
-                resp = self._call(question, source_uri, session_id)
+                resp = self._call(question, source_uri, session_id, overrides)
             except ClientError as exc:
                 code = exc.response.get("Error", {}).get("Code")
                 # Expired/unknown session: start a fresh conversation instead of failing.
                 if session_id and code in ("ValidationException", "ResourceNotFoundException"):
                     logger.info("Session rejected (%s); starting a new one", code)
-                    resp = self._call(question, source_uri, None)
+                    resp = self._call(question, source_uri, None, overrides)
                 else:
                     raise
         except (ClientError, BotoCoreError) as exc:

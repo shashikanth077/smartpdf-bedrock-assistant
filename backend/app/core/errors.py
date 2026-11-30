@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.core.logging import request_id_var
+
 logger = logging.getLogger(__name__)
 
 
@@ -70,7 +72,8 @@ class BedrockError(AppError):
 
 
 def error_body(code: str, message: str) -> dict:
-    return {"error": {"code": code, "message": message}}
+    """Envelope used by every error; request_id lets users quote a reference (NFR-05)."""
+    return {"error": {"code": code, "message": message, "request_id": request_id_var.get()}}
 
 
 def register_error_handlers(app: FastAPI) -> None:

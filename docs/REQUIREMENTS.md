@@ -103,9 +103,11 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 ### FR-05: Summary & Study Aids
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
-| FR-05.1 | One-click "Summarise document". | Returns summary with citations. |
-| FR-05.2 | One-click "Main topics" and "Generate 5 important questions". | Returns grounded list. |
-| FR-05.3 | Preset prompts are templates on the backend, not hard-coded in UI. | `POST /documents/{id}/actions/{action}`. |
+| FR-05.1 | One-click "Summarise document". | Returns an overview + key points with citations. |
+| FR-05.2 | One-click "Main topics" and "Generate 5 important questions". | Returns a grounded numbered list / five questions with short answers. |
+| FR-05.3 | Preset prompts are templates on the backend, not hard-coded in UI. | `GET /actions` lists them; `POST /documents/{id}/actions/{action}` runs one. |
+| FR-05.4 | Study tools read more context than a normal question. | `RAG_ACTION_NUMBER_OF_RESULTS` (12) chunks, `RAG_ACTION_MAX_TOKENS` (1000). Limitation: a summary covers the most relevant passages, not literally every page of a long PDF. |
+| FR-05.5 | Results appear in the chat thread and allow follow-ups. | Stored in history with `action` set; Bedrock session continues. |
 
 ### FR-06: Chat Experience
 | ID | Requirement | Acceptance criteria |
@@ -131,7 +133,7 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 | NFR-02 | Scalability | Stateless API; metadata store behind a repository interface (SQLite → DynamoDB). |
 | NFR-03 | Security | No AWS credentials in code; IAM least privilege (s3:PutObject/GetObject/DeleteObject on prefix, bedrock:StartIngestionJob, GetIngestionJob, Retrieve, RetrieveAndGenerate, InvokeModel on configured model). S3 bucket private + SSE. CORS restricted to frontend origin. Filenames sanitised. |
 | NFR-04 | Reliability | Boto3 adaptive retries; ingestion conflict back-off; consistent error envelope `{error:{code,message}}`. |
-| NFR-05 | Observability | Structured logging with request id; log Bedrock latency and token usage when available. |
+| NFR-05 | Observability | Every request gets an `X-Request-ID` (accepted from the client if safe, else generated), returned in the response header and in every error envelope (`error.request_id`) and log line. `LOG_FORMAT=json` emits JSON logs with structured fields (event, document_id, latency_ms, citations). `GET /metrics` exposes request/error/upload/question/action/Bedrock-error counters and average latencies. |
 | NFR-06 | Testability | Backend ≥ 80 % line coverage; AWS mocked with `moto` / `botocore.stub.Stubber`; frontend component tests with Vitest + Testing Library. |
 | NFR-07 | Maintainability | Layered backend (routes → services → clients/repositories); typed with Pydantic; ruff lint. |
 | NFR-08 | Accessibility | WCAG 2.1 AA: labelled inputs, keyboard navigation, focus management in chat. |
@@ -169,7 +171,9 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | POST | `/api/v1/documents/{id}/chat` | Ask a question `{question, session_id?}` | 3 |
 | GET | `/api/v1/documents/{id}/chat` | Chat history | 3 |
 | DELETE | `/api/v1/documents/{id}/chat` | Clear chat / new session | 3 |
+| GET | `/api/v1/actions` | List study tools | 5 |
 | POST | `/api/v1/documents/{id}/actions/{action}` | summary / topics / questions | 5 |
+| GET | `/api/v1/metrics` | Process counters & latencies | 5 |
 
 ### 6.2 Data model – `Document`
 
@@ -217,6 +221,10 @@ Chat messages are stored in SQLite (`chat_messages`) per document and deleted wi
 | `RAG_NUMBER_OF_RESULTS` | `6` | Chunks retrieved per question |
 | `RAG_MAX_TOKENS` | `700` | Max answer tokens |
 | `RAG_TEMPERATURE` | `0.2` | Generation temperature |
+| `RAG_ACTION_NUMBER_OF_RESULTS` | `12` | Chunks per study tool |
+| `RAG_ACTION_MAX_TOKENS` | `1000` | Max study-tool answer tokens |
+| `LOG_LEVEL` | `INFO` | Log level |
+| `LOG_FORMAT` | `text` | `text` or `json` |
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed origins |
 | `DATABASE_PATH` | `./data/smartpdf.db` | SQLite metadata |
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Frontend API base |
