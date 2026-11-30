@@ -18,8 +18,8 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 | 2 | `feature/phase-2-document-processing` | Bedrock KB ingestion job, status polling, job serialisation | FR-02 | ✅ Done |
 | 3 | `feature/phase-3-rag-chat` | RetrieveAndGenerate scoped to document, citations with page numbers, sessions | FR-03, FR-04 | ✅ Done |
 | 4 | `feature/phase-4-frontend` | React + Vite + Bootstrap 5 + SCSS: upload, document list, chat, citations | FR-06, FR-01.7, FR-04.3 | ✅ Done |
-| 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | ⏳ Next |
-| 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | Planned |
+| 5 | `feature/phase-5-study-tools` | Summary / topics / 5 questions actions, prompt templates, logging & metrics | FR-05, NFR-05 | ✅ Done |
+| 6 | `feature/phase-6-hardening-deploy` | IaC notes (KB, S3, IAM), Docker, CI, e2e test, perf check | NFR-01, NFR-06 | ⏳ Next |
 
 ## Phase details
 
@@ -76,6 +76,10 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
 - Prompt templates for summary/topics/questions; `/actions/{action}` endpoint.
 - Request-id middleware, structured logs, latency metrics.
 - Diagram: action templates flow.
+- Also delivered: `GET /actions` (UI buttons come from the backend), `X-Request-ID` in headers,
+  logs and error envelopes, JSON log format, `GET /metrics`, SQLite migration for the new
+  `action` column, "Reference" id shown in UI errors.
+- Result: 85 backend tests (98 % coverage), 31 frontend tests; Playwright run of the study tools.
 
 ### Phase 6 – Hardening & deployment
 - Dockerfiles + docker-compose; GitHub Actions CI (lint + tests).

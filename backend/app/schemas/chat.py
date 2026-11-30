@@ -26,6 +26,7 @@ class ChatMessage(BaseModel):
     answer: str
     citations: list[Citation]
     session_id: str | None = None
+    action: str | None = None  # study tool key when produced by FR-05 actions
     created_at: datetime
 
 
@@ -35,7 +36,18 @@ class ChatMessageOut(BaseModel):
     answer: str
     citations: list[Citation]
     session_id: str | None = None
+    action: str | None = None
     created_at: datetime
+
+
+class ActionRequest(BaseModel):
+    session_id: str | None = None
+
+
+class StudyActionOut(BaseModel):
+    key: str
+    label: str
+    description: str
 
 
 class ChatHistory(BaseModel):

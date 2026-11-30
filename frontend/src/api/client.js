@@ -19,3 +19,8 @@ export function errorMessage(err) {
 export function errorCode(err) {
   return err?.response?.data?.error?.code ?? null;
 }
+
+/** Request id to quote when reporting a problem (NFR-05). */
+export function requestId(err) {
+  return err?.response?.data?.error?.request_id ?? err?.response?.headers?.["x-request-id"] ?? null;
+}

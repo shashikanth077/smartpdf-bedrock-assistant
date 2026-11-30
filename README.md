@@ -11,9 +11,9 @@ Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augment
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-96%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-116%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/backend%20coverage-98%25-brightgreen)
-![Status](https://img.shields.io/badge/status-Phase%204%20of%206%20complete-blue)
+![Status](https://img.shields.io/badge/status-Phase%205%20of%206%20complete-blue)
 
 </div>
 
@@ -48,8 +48,8 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 | 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ✅ Done |
 | 3 | RAG question answering with page citations | ✅ Done |
 | 4 | React + Bootstrap 5 + SCSS chat interface | ✅ Done |
-| 5 | Study tools: summary, main topics, practice questions; observability | ⏳ Next |
-| 6 | Docker, CI, IAM policy, deployment guide | 🔜 Planned |
+| 5 | Study tools: summary, main topics, practice questions; observability | ✅ Done |
+| 6 | Docker, CI, IAM policy, deployment guide | ⏳ Next |
 
 Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)
 
@@ -102,9 +102,9 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 |---|---|
 | [![Phase 2](docs/images/phase-2-document-processing.png)](docs/diagrams/phase-2-document-processing.html) | [![Phase 3](docs/images/phase-3-rag-chat.png)](docs/diagrams/phase-3-rag-chat.html) |
 
-| Phase 4 – React UI |
-|---|
-| [![Phase 4](docs/images/phase-4-frontend.png)](docs/diagrams/phase-4-frontend.html) |
+| Phase 4 – React UI | Phase 5 – Study tools & observability |
+|---|---|
+| [![Phase 4](docs/images/phase-4-frontend.png)](docs/diagrams/phase-4-frontend.html) | [![Phase 5](docs/images/phase-5-study-tools.png)](docs/diagrams/phase-5-study-tools.html) |
 
 ## 🧰 Tech stack
 
@@ -155,6 +155,15 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - Follow-up questions keep the Bedrock session; history survives a page reload
 - "Demo mode" banner when AWS isn't configured yet; light/dark theme; responsive down to 360 px; accessible labels and live regions
 - 29 frontend tests (Vitest + Testing Library) and a Playwright run through the full upload → ready → ask flow against the real backend
+
+**Phase 5 – Study tools & observability**
+- One-click **Summarise document**, **Main topics** and **5 important questions** (with short answers)
+- Prompt templates live on the backend (`GET /actions` feeds the UI buttons), each with grounding rules and citations
+- Study tools read more of the document (12 chunks, up to 1000 tokens), and the result stays in the chat so you can ask follow-ups
+- Every request gets an **`X-Request-ID`**, returned in headers, logs and error responses; the UI shows it as a "Reference" on errors
+- `LOG_FORMAT=json` for structured logs (`event`, `document_id`, `latency_ms`, `citations`)
+- `GET /metrics`: request/error counts, uploads, questions, study tools, Bedrock errors, average latencies
+- 85 backend tests (98% coverage) + 31 frontend tests
 
 ## 📁 Project structure
 
@@ -252,7 +261,9 @@ Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedroc
 | `POST` | `/api/v1/documents/{id}/chat` | Ask a question (answer + page citations) | 3 ✅ |
 | `GET` | `/api/v1/documents/{id}/chat` | Chat history | 3 ✅ |
 | `DELETE` | `/api/v1/documents/{id}/chat` | Clear chat / start new session | 3 ✅ |
-| `POST` | `/api/v1/documents/{id}/actions/{action}` | Summary / topics / questions | 5 |
+| `GET` | `/api/v1/actions` | List study tools | 5 ✅ |
+| `POST` | `/api/v1/documents/{id}/actions/{action}` | Run `summary`, `topics` or `questions` | 5 ✅ |
+| `GET` | `/api/v1/metrics` | Counters and average latencies | 5 ✅ |
 
 Example upload:
 

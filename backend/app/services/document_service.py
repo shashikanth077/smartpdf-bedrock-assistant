@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from app.clients.s3_client import S3Client
 from app.core.errors import DocumentNotFoundError, InvalidStateError
+from app.core.metrics import Metrics
 from app.repositories.chat_repository import ChatRepository
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.document import Document, DocumentStatus
@@ -25,6 +26,7 @@ class DocumentService:
         s3_prefix: str,
         max_bytes: int,
         chat_history: ChatRepository | None = None,
+        metrics: Metrics | None = None,
     ) -> None:
         self._repo = repository
         self._storage = storage
@@ -32,6 +34,7 @@ class DocumentService:
         self._prefix = s3_prefix.strip("/")
         self._max_bytes = max_bytes
         self._chat_history = chat_history
+        self._metrics = metrics or Metrics()
 
     def upload(self, filename: str | None, data: bytes) -> Document:
         validate_pdf(filename, data, self._max_bytes)
@@ -48,7 +51,11 @@ class DocumentService:
             status=DocumentStatus.UPLOADED, created_at=now, updated_at=now,
         )
         self._repo.add(doc)
-        logger.info("Uploaded document id=%s size=%d", doc_id, len(data))
+        self._metrics.incr("uploads_total")
+        logger.info(
+            "Uploaded document %s", doc_id,
+            extra={"event": "upload", "document_id": doc_id, "size_bytes": len(data)},
+        )
         return self._ingestion.start(doc)  # FR-02.1; stays UPLOADED if it cannot start
 
     def list(self) -> list[Document]:

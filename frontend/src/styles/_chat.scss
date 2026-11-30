@@ -141,3 +141,30 @@
 @media (prefers-reduced-motion: reduce) {
   .typing i { animation: none; }
 }
+
+.study-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 1.1rem;
+  border-bottom: 1px solid var(--bs-border-color);
+  background: var(--bs-tertiary-bg);
+}
+
+.study-tool {
+  font-weight: 600;
+  color: var(--bs-primary-text-emphasis);
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-primary-border-subtle);
+
+  &:hover:not(:disabled) {
+    color: #fff;
+    background: var(--bs-primary);
+  }
+}
+
+.bubble--action {
+  // Fixed dark shade: readable with white text in both light and dark themes.
+  background: shade-color($primary, 40%);
+}

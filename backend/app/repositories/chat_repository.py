@@ -18,12 +18,13 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     answer TEXT NOT NULL,
     citations TEXT NOT NULL,
     session_id TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    action TEXT
 )
 """
 _INDEX = "CREATE INDEX IF NOT EXISTS ix_chat_doc ON chat_messages (document_id, created_at)"
 _SELECT = (
-    "SELECT id, document_id, question, answer, citations, session_id, created_at "
+    "SELECT id, document_id, question, answer, citations, session_id, created_at, action "
     "FROM chat_messages WHERE document_id = ? ORDER BY created_at, rowid"
 )
 
@@ -37,6 +38,10 @@ class ChatRepository:
         with self._conn() as conn:
             conn.execute(_SCHEMA)
             conn.execute(_INDEX)
+            # Migration for databases created before Phase 5 (no `action` column).
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(chat_messages)")}
+            if "action" not in columns:
+                conn.execute("ALTER TABLE chat_messages ADD COLUMN action TEXT")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -53,11 +58,11 @@ class ChatRepository:
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO chat_messages (id, document_id, question, answer, citations, "
-                "session_id, created_at) VALUES (?,?,?,?,?,?,?)",
+                "session_id, created_at, action) VALUES (?,?,?,?,?,?,?,?)",
                 (
                     msg.id, msg.document_id, msg.question, msg.answer,
                     json.dumps([c.model_dump() for c in msg.citations]),
-                    msg.session_id, msg.created_at.isoformat(),
+                    msg.session_id, msg.created_at.isoformat(), msg.action,
                 ),
             )
         return msg
@@ -71,6 +76,7 @@ class ChatRepository:
                 answer=r["answer"],
                 citations=[Citation(**c) for c in json.loads(r["citations"])],
                 session_id=r["session_id"],
+                action=r["action"],
                 created_at=datetime.fromisoformat(r["created_at"]),
             )
             for r in rows

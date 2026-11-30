@@ -15,3 +15,16 @@ export async function getChatHistory(documentId) {
 export async function clearChatHistory(documentId) {
   await api.delete(`/documents/${documentId}/chat`);
 }
+
+export async function listStudyActions() {
+  const { data } = await api.get("/actions");
+  return data;
+}
+
+export async function runStudyAction(documentId, action, sessionId) {
+  const { data } = await api.post(
+    `/documents/${documentId}/actions/${action}`,
+    sessionId ? { session_id: sessionId } : undefined,
+  );
+  return data;
+}

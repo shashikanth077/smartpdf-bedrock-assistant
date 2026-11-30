@@ -13,8 +13,9 @@ function time(iso) {
 export default function MessageBubble({ message }) {
   return (
     <article className="turn" aria-label="Question and answer">
-      <div className="bubble bubble--user">
-        <p className="mb-0">{message.question}</p>
+      <div className={`bubble bubble--user ${message.action ? "bubble--action" : ""}`}>
+        {message.action && <span className="badge text-bg-light me-2">Study tool</span>}
+        <span>{message.question}</span>
       </div>
       <div className="bubble bubble--assistant">
         <div className="bubble__meta small text-body-secondary">

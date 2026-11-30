@@ -127,3 +127,17 @@ def test_parse_citations_truncates_and_handles_missing_page():
 
 def test_parse_citations_empty():
     assert parse_citations({}) == []
+
+
+def test_ask_applies_study_tool_overrides(stubbed):
+    client, stub = stubbed
+    expected = _expected()
+    kb_conf = expected["retrieveAndGenerateConfiguration"]["knowledgeBaseConfiguration"]
+    kb_conf["retrievalConfiguration"]["vectorSearchConfiguration"]["numberOfResults"] = 12
+    kb_conf["generationConfiguration"]["promptTemplate"]["textPromptTemplate"] = "T $query$"
+    kb_conf["generationConfiguration"]["inferenceConfig"]["textInferenceConfig"]["maxTokens"] = 1000
+    stub.add_response("retrieve_and_generate", _response(), expected)
+    out = client.ask(
+        "What is ML?", URI, prompt_template="T $query$", number_of_results=12, max_tokens=1000
+    )
+    assert out.session_id == "sess-9"

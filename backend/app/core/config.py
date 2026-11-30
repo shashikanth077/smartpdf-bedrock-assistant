@@ -1,6 +1,7 @@
 """Application settings loaded from environment variables (see .env.example)."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,13 @@ class Settings(BaseSettings):
     rag_number_of_results: int = Field(default=6, ge=1, le=20)
     rag_max_tokens: int = Field(default=700, ge=64, le=4096)
     rag_temperature: float = Field(default=0.2, ge=0.0, le=1.0)
+    # Study tools (FR-05) read more of the document and write longer answers
+    rag_action_number_of_results: int = Field(default=12, ge=1, le=50)
+    rag_action_max_tokens: int = Field(default=1000, ge=64, le=4096)
+
+    # Observability (NFR-05)
+    log_level: str = "INFO"
+    log_format: Literal["text", "json"] = "text"
 
     max_upload_mb: int = Field(default=20, ge=1, le=200)
     cors_origins: list[str] = ["http://localhost:5173"]

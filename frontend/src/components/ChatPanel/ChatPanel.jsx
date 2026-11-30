@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useChat } from "../../hooks/useChat";
+import { useStudyActions } from "../../hooks/useStudyActions";
 import MessageBubble from "../MessageBubble/MessageBubble";
 import StatusBadge from "../StatusBadge/StatusBadge";
 import { MAX_QUESTION, SUGGESTIONS } from "./constants";
@@ -13,7 +14,8 @@ const NOT_READY_TEXT = {
 
 /** Chat with one document (FR-03, FR-04.3, FR-06). */
 export default function ChatPanel({ document }) {
-  const { messages, pending, error, loading, send, clear } = useChat(document?.id);
+  const { messages, pending, error, loading, send, runAction, clear } = useChat(document?.id);
+  const studyActions = useStudyActions();
   const [draft, setDraft] = useState("");
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -63,6 +65,24 @@ export default function ChatPanel({ document }) {
         )}
       </header>
 
+      {ready && studyActions.length > 0 && (
+        <div className="study-tools" role="toolbar" aria-label="Study tools">
+          <span className="small text-body-secondary me-1">Study tools:</span>
+          {studyActions.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              className="btn btn-sm study-tool"
+              title={a.description}
+              disabled={Boolean(pending)}
+              onClick={() => runAction(a)}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="chat__messages" aria-live="polite" aria-busy={Boolean(pending)}>
         {loading && <p className="text-body-secondary small">Loading conversation…</p>}
         {!ready && <div className="alert alert-info small">{NOT_READY_TEXT[document.status]}</div>}
@@ -98,9 +118,12 @@ export default function ChatPanel({ document }) {
         )}
         {error && (
           <div className="alert alert-danger small d-flex justify-content-between align-items-center gap-2" role="alert">
-            <span>{error.message}</span>
-            {error.question && (
-              <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => submit(error.question)}>
+            <span>
+              {error.message}
+              {error.requestId && <span className="d-block small opacity-75">Reference: {error.requestId}</span>}
+            </span>
+            {error.retry && (
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={error.retry}>
                 Retry
               </button>
             )}
