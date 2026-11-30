@@ -10,9 +10,10 @@ const pdf = (name) => ({
 
 test.beforeEach(async ({ page, request }) => {
   // Start every test from an empty document list.
-  const res = await request.get("http://localhost:8000/api/v1/documents");
+  const api = "http://127.0.0.1:8000/api/v1"; // uvicorn listens on IPv4 only
+  const res = await request.get(`${api}/documents`);
   for (const d of (await res.json()).items) {
-    await request.delete(`http://localhost:8000/api/v1/documents/${d.id}`);
+    await request.delete(`${api}/documents/${d.id}`);
   }
   await page.goto("/");
 });
