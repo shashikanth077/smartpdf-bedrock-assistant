@@ -1,9 +1,216 @@
-# smartpdf-bedrock-assistant
-An AI-powered PDF chat assistant built with React, Python FastAPI, and Amazon Bedrock. Upload PDF documents, ask natural language questions, and get context-aware answers with source references using Retrieval-Augmented Generation (RAG).
+<div align="center">
 
-## Documentation
-- [Requirements](docs/REQUIREMENTS.md) · [Delivery plan](docs/PLAN.md) · [CLAUDE.md](CLAUDE.md)
-- Interactive diagrams (open in a browser): [`docs/diagrams/`](docs/diagrams/)
+# 📄 SmartPDF – AI PDF Chat Assistant
 
-## Development workflow
-Each phase is developed on a `feature/phase-<n>-<slug>` branch — see [docs/PLAN.md](docs/PLAN.md).
+**Upload a PDF. Ask questions. Get answers grounded in your document, with page references.**
+
+Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augmented Generation (RAG).
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
+![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-30%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
+![Status](https://img.shields.io/badge/status-Phase%201%20of%206%20complete-blue)
+
+</div>
+
+---
+
+## ✨ What it does
+
+A student uploads university study material and asks:
+
+| Question | What SmartPDF does |
+|---|---|
+| *What are the main topics covered in this document?* | Retrieves across the whole document and synthesises a topic list |
+| *Explain Chapter 2 in simple language.* | Finds the Chapter 2 passages and simplifies them |
+| *Summarise the entire document.* | Produces a grounded summary |
+| *What is machine learning?* | Answers from the document's own definition |
+| *Give me five important questions from this document.* | Generates study questions from the content |
+
+Every answer comes with **source page references** so you can verify it in the original PDF.
+
+## 🚦 Project status
+
+The project is built in phases, each on its own `feature/phase-<n>-*` branch with tests and an interactive architecture diagram.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Requirements, delivery plan, architecture, Claude Code skills & agents | ✅ Done |
+| 1 | FastAPI backend, PDF validation, upload to S3, document management API | ✅ Done |
+| 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ⏳ Next |
+| 3 | RAG question answering with page citations | 🔜 Planned |
+| 4 | React + Bootstrap 5 + SCSS chat interface | 🔜 Planned |
+| 5 | Study tools: summary, main topics, practice questions; observability | 🔜 Planned |
+| 6 | Docker, CI, IAM policy, deployment guide | 🔜 Planned |
+
+Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    U([User]) --> SPA[React SPA<br/>Bootstrap 5 · SCSS]
+    SPA -- REST/JSON --> API[FastAPI<br/>/api/v1]
+    API --> DB[(Metadata<br/>SQLite → DynamoDB)]
+    API -- PutObject --> S3[(Amazon S3<br/>PDF storage)]
+    API -- StartIngestionJob --> KB[Bedrock<br/>Knowledge Base]
+    KB -- read PDF --> S3
+    KB -- embed chunks --> EMB[Titan Text<br/>Embeddings v2]
+    KB -- write vectors --> VS[(Vector store)]
+    API -- question --> RAG[RetrieveAndGenerate]
+    RAG -- search filtered to this PDF --> VS
+    RAG -- prompt + context --> FM[Claude / Amazon Nova]
+```
+
+**How a question is answered (RAG):**
+1. The PDF is stored in S3 and indexed by a Bedrock Knowledge Base: split into chunks, embedded, stored as vectors with page metadata.
+2. A question is embedded and matched against chunks **from the selected document only**.
+3. The best chunks plus a grounding prompt go to the foundation model (Claude or Amazon Nova).
+4. The answer is returned with citations: page number and excerpt.
+
+### Interactive diagrams
+
+Each phase ships with an interactive HTML diagram: click a component for its files and requirements, or step through a flow. Clone the repo and open the files in a browser.
+
+| Phase 0 – Target architecture | Phase 1 – Backend & upload |
+|---|---|
+| [![Phase 0](docs/images/phase-0-architecture.png)](docs/diagrams/phase-0-architecture.html) | [![Phase 1](docs/images/phase-1-backend-upload.png)](docs/diagrams/phase-1-backend-upload.html) |
+
+## 🧰 Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 (Vite), Bootstrap 5, SCSS |
+| Backend | Python, FastAPI, Pydantic v2 |
+| AI platform | Amazon Bedrock – Knowledge Bases, RetrieveAndGenerate |
+| Models | Claude / Amazon Nova (generation), Titan Text Embeddings v2 |
+| Storage | Amazon S3 (documents), SQLite (metadata) |
+| AWS SDK | Boto3 |
+| Testing | pytest, moto, Vitest, Testing Library |
+| Tooling | ruff, Git + GitHub, Claude Code |
+
+## ✅ Features delivered so far
+
+**Phase 1 – Backend & PDF upload**
+- PDF upload with validation: `.pdf` extension, real PDF content (`%PDF-` signature), size limit, empty file
+- Filename sanitisation (strips paths and unsafe characters)
+- Encrypted storage in S3 (`SSE-AES256`) under `documents/{id}/file.pdf` with a SHA-256 checksum
+- Document list, detail and delete endpoints
+- Consistent JSON errors: `{"error": {"code": "FILE_TOO_LARGE", "message": "…"}}`
+- Health and readiness checks, CORS restricted to the frontend origin
+- 30 automated tests, 97% coverage, AWS mocked so tests never touch a real account
+
+## 📁 Project structure
+
+```
+smartpdf-bedrock-assistant/
+├── backend/
+│   ├── app/
+│   │   ├── main.py            # app factory
+│   │   ├── core/              # settings, error handling
+│   │   ├── api/routes/        # thin HTTP routes
+│   │   ├── services/          # business logic and validation
+│   │   ├── clients/           # boto3 wrappers (S3, Bedrock)
+│   │   ├── repositories/      # document metadata (SQLite)
+│   │   └── schemas/           # Pydantic models
+│   ├── tests/                 # pytest suite
+│   └── .env.example
+├── frontend/                  # React app (Phase 4)
+├── docs/
+│   ├── REQUIREMENTS.md        # end-to-end requirements
+│   ├── PLAN.md                # phased delivery plan
+│   ├── diagrams/              # interactive HTML diagram per phase
+│   └── images/                # diagram screenshots
+├── .claude/                   # Claude Code skills and agents
+└── CLAUDE.md                  # project guide for AI-assisted development
+```
+
+## 🚀 Getting started
+
+### Prerequisites
+- Python 3.11+
+- Node.js 20+ (from Phase 4)
+- An AWS account with Amazon Bedrock access (only to run against real AWS; the tests don't need it)
+
+### Run the backend
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env        # set S3_BUCKET etc.
+```
+
+```bash
+uvicorn app.main:create_app --factory --reload --port 8000
+```
+
+API docs (Swagger UI): http://localhost:8000/docs
+
+### Run the tests
+
+```bash
+cd backend && pytest && ruff check app tests
+```
+
+### AWS setup
+
+> 🛠️ A step-by-step AWS guide (S3 bucket, Bedrock Knowledge Base, model access, IAM policy) will be added in Phase 2 and Phase 6. AWS credentials are never stored in the repository; the app uses the standard AWS credential chain.
+
+## 🔌 API
+
+| Method | Endpoint | Description | Phase |
+|---|---|---|---|
+| `GET` | `/api/v1/health` | Liveness | 1 ✅ |
+| `GET` | `/api/v1/health/ready` | Readiness (configuration checks) | 1 ✅ |
+| `POST` | `/api/v1/documents` | Upload a PDF (`multipart/form-data`, field `file`) | 1 ✅ |
+| `GET` | `/api/v1/documents` | List documents | 1 ✅ |
+| `GET` | `/api/v1/documents/{id}` | Document details | 1 ✅ |
+| `DELETE` | `/api/v1/documents/{id}` | Delete a document | 1 ✅ |
+| `GET` | `/api/v1/documents/{id}/status` | Indexing status | 2 |
+| `POST` | `/api/v1/documents/{id}/chat` | Ask a question | 3 |
+| `POST` | `/api/v1/documents/{id}/actions/{action}` | Summary / topics / questions | 5 |
+
+Example upload:
+
+```bash
+curl -F "file=@notes.pdf" http://localhost:8000/api/v1/documents
+```
+
+```json
+{
+  "id": "3f1c…",
+  "filename": "notes.pdf",
+  "size_bytes": 482113,
+  "status": "UPLOADED",
+  "error_message": null,
+  "created_at": "2026-11-30T10:00:00Z",
+  "updated_at": "2026-11-30T10:00:00Z"
+}
+```
+
+## 🎯 Learning goals
+
+1. Understand Amazon Bedrock and foundation models
+2. Integrate AWS services with Python (Boto3)
+3. Understand embeddings and vector search
+4. Implement Retrieval-Augmented Generation (RAG)
+5. Build a practical AI application with React and FastAPI
+6. Generate context-aware answers with document references
+
+## 🤖 AI-assisted development
+
+This project is developed with [Claude Code](https://claude.com/claude-code). The repository includes:
+- [`CLAUDE.md`](CLAUDE.md): architecture rules, conventions and the branch-per-phase workflow
+- [`.claude/skills/`](.claude/skills/): reusable workflows (phase workflow, diagrams, FastAPI endpoints, Bedrock RAG, React components)
+- [`.claude/agents/`](.claude/agents/): specialised agents (backend, frontend, Bedrock architect, testing, code review)
+
+## 👤 Author
+
+[@shashikanth077](https://github.com/shashikanth077)
+
+⭐ If you find this project useful, consider giving it a star!

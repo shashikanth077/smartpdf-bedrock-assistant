@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartPDF · Phase 1</title>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#eef1f5; --text:#1b2330; --muted:#5d6878;
+  --border:#cfd6e0; --accent:#2f6fde; --accent-soft:#dbe7fb; --ok:#1f8a5b; --warn:#b26b00;
+  --g-client:#e7f0ff; --g-api:#e9f7ef; --g-aws:#fff3e0; --g-ai:#f3e8ff; --g-data:#e6f6f8;
+  --g-client-s:#4d7fd6; --g-api-s:#2e9a62; --g-aws-s:#d08300; --g-ai-s:#8a4fd8; --g-data-s:#1e93a3;
+  --hl:#ff7a1a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11151b; --surface:#1a2029; --surface-2:#232b36; --text:#e6ebf2; --muted:#9aa6b6;
+    --border:#364150; --accent:#6ea1ff; --accent-soft:#1f3354; --ok:#4cc38a; --warn:#f0a843;
+    --g-client:#1c2a44; --g-api:#173225; --g-aws:#3a2a12; --g-ai:#2c1f45; --g-data:#123338;
+    --g-client-s:#7ea6f0; --g-api-s:#5cc690; --g-aws-s:#f0a843; --g-ai-s:#b48cf2; --g-data-s:#4fc2d1;
+    --hl:#ff9a4d;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+header h1{margin:0 0 4px;font-size:1.5rem}
+header p{margin:0;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:.8rem}
+.chip code{font-size:.8rem}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
+.tabs button{border:1px solid var(--border);background:var(--surface);color:var(--text);
+  padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.view-desc{color:var(--muted);margin:0 0 8px;font-size:.9rem}
+svg{width:100%;height:auto;display:block}
+.node rect{stroke-width:1.5;transition:stroke .15s, stroke-width .15s}
+.node{cursor:pointer;outline:none}
+.node text{fill:var(--text);font-size:15px;pointer-events:none}
+.node text.sub{fill:var(--muted);font-size:12px}
+.node.planned rect{stroke-dasharray:6 4}
+.node.done{opacity:.55}
+.node.new rect{stroke:var(--accent)!important;stroke-width:3}
+.node:focus-visible rect,.node.sel rect{stroke:var(--text)!important;stroke-width:3}
+.node.hl rect{stroke:var(--hl)!important;stroke-width:3.5}
+.edge path{fill:none;stroke:var(--muted);stroke-width:1.5}
+.edge text{fill:var(--muted);font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round}
+.edge.hl path{stroke:var(--hl);stroke-width:3}
+.edge.hl text{fill:var(--hl);font-weight:600}
+.edge.dim{opacity:.25}
+.seq-life{stroke:var(--border);stroke-dasharray:4 4}
+.seq-msg line{stroke:var(--muted);stroke-width:1.5}
+.seq-msg text{fill:var(--text);font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.seq-msg .num{fill:var(--muted);font-size:11px}
+.seq-msg.hl line{stroke:var(--hl);stroke-width:3}
+.seq-msg.hl text{fill:var(--hl);font-weight:600}
+.seq-msg.dim{opacity:.3}
+.steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.steps button{border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+  border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit}
+.steps button:disabled{opacity:.45;cursor:default}
+.step-text{margin-top:8px;padding:8px 10px;background:var(--accent-soft);border-radius:8px;min-height:2.6em;font-size:.9rem}
+.flowsel{margin-left:auto}
+.flowsel select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
+#detail h2{margin:0 0 6px;font-size:1.1rem}
+#detail .tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:0 4px 4px 0}
+#detail ul{padding-left:18px;margin:6px 0}
+#detail code{font-size:.8rem;word-break:break-all}
+#detail .empty{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:12px;border-radius:3px;border:1.5px solid var(--muted);display:inline-block}
+.legend i.new{border:3px solid var(--accent)}
+.legend i.planned{border-style:dashed}
+.legend i.done{opacity:.5}
+footer{margin-top:20px;font-size:.85rem;color:var(--muted)}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title"></h1>
+    <p id="goal"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="layout">
+    <div class="panel">
+      <p class="view-desc" id="viewDesc"></p>
+      <div id="canvas"></div>
+      <div class="steps" id="stepBar">
+        <button id="prev" type="button">◀ Prev</button>
+        <button id="next" type="button">Next ▶</button>
+        <button id="play" type="button">▶ Play</button>
+        <button id="reset" type="button">Reset</button>
+        <span class="flowsel" id="flowWrap"><label>Flow <select id="flow"></select></label></span>
+      </div>
+      <div class="step-text" id="stepText" aria-live="polite"></div>
+      <div class="legend">
+        <span><i class="new"></i>New in this phase</span>
+        <span><i class="done"></i>Delivered earlier</span>
+        <span><i class="planned"></i>Planned (future phase)</span>
+        <span>Click a box for details · ←/→ to step</span>
+      </div>
+    </div>
+    <aside class="panel" id="detail" aria-live="polite"><p class="empty">Select a component to see its responsibility, files and requirements.</p></aside>
+  </div>
+  <footer id="footer"></footer>
+</div>
+
+<script>
+/* ===================== DIAGRAM DATA (phase-specific) ===================== */
+const DIAGRAM = {
+  phase: 1,
+  title: "SmartPDF · Phase 1 — Backend Scaffold & PDF Upload",
+  goal: "FastAPI service that validates PDF uploads, stores them encrypted in S3 and tracks document metadata — the foundation for Bedrock ingestion in Phase 2.",
+  branch: "feature/phase-1-backend-upload",
+  reqs: ["FR-01.1–FR-01.8", "FR-07", "NFR-03", "NFR-04", "NFR-07"],
+  views: [
+    {
+      id: "arch", label: "Backend layers", type: "graph",
+      desc: "Layered backend delivered in this phase. Routes stay thin; services own the rules; clients and repositories own I/O. Click a box for files and requirements.",
+      width: 1120, height: 600,
+      nodes: [
+        {id:"client", x:20, y:260, w:150, h:64, label:"HTTP client", sub:"curl · Swagger · SPA (P4)", group:"client",
+          d:"Anything calling the REST API. The React SPA arrives in Phase 4; until then use /docs (Swagger UI) or curl."},
+        {id:"main", x:230, y:260, w:170, h:64, label:"create_app()", sub:"app/main.py", group:"api", phaseOf:1,
+          d:"Application factory: loads Settings, adds CORS (FRONTEND origin only), registers error handlers, wires repository + S3 client + service into app.state.", files:["backend/app/main.py","backend/app/core/config.py"], reqs:["FR-07.2","NFR-03"]},
+        {id:"errors", x:230, y:450, w:170, h:64, label:"Error envelope", sub:"app/core/errors.py", group:"api", phaseOf:1,
+          d:"AppError hierarchy → {error:{code,message}}. Validation errors → VALIDATION_ERROR 422; unknown errors → INTERNAL_ERROR 500 without leaking details.", files:["backend/app/core/errors.py"], reqs:["NFR-04","REQ §8"]},
+        {id:"health", x:460, y:90, w:180, h:64, label:"Health routes", sub:"/health · /health/ready", group:"api", phaseOf:1,
+          d:"Liveness always 200. Readiness reports which AWS settings are configured; 503 when the S3 bucket is missing.", files:["backend/app/api/routes/health.py"], reqs:["FR-07.1"]},
+        {id:"routes", x:460, y:260, w:180, h:64, label:"Document routes", sub:"/documents CRUD", group:"api", phaseOf:1,
+          d:"POST (multipart upload, reads at most limit+1 bytes), GET list, GET by id, DELETE. Response models hide s3_key / sha256.", files:["backend/app/api/routes/documents.py","backend/app/api/deps.py"], reqs:["FR-01.1","FR-01.6","FR-01.8"]},
+        {id:"validate", x:460, y:450, w:180, h:64, label:"PDF validation", sub:"pdf_validation.py", group:"api", phaseOf:1,
+          d:"Extension .pdf, non-empty, ≤ MAX_UPLOAD_MB, content starts with %PDF-. Filenames: strip paths, keep [A-Za-z0-9._-], max 100 chars.", files:["backend/app/services/pdf_validation.py"], reqs:["FR-01.2","FR-01.3","FR-01.4","NFR-03"]},
+        {id:"service", x:700, y:260, w:180, h:64, label:"DocumentService", sub:"upload · list · get · delete", group:"api", phaseOf:1,
+          d:"Generates the document id, builds the S3 key documents/{id}/{name}.pdf, computes sha256, writes S3 first then the record (no orphan records on S3 failure).", files:["backend/app/services/document_service.py"], reqs:["FR-01.5","FR-01.6","FR-01.8"]},
+        {id:"s3c", x:940, y:150, w:160, h:64, label:"S3Client", sub:"clients/s3_client.py", group:"aws", phaseOf:1,
+          d:"boto3 wrapper with adaptive retries. put_object with ContentType application/pdf + SSE AES256 + sha256 metadata. ClientError → STORAGE_ERROR 502.", files:["backend/app/clients/s3_client.py","backend/app/clients/aws.py"], reqs:["FR-01.5","NFR-03","NFR-04"]},
+        {id:"repo", x:940, y:370, w:160, h:64, label:"DocumentRepository", sub:"SQLite", group:"data", phaseOf:1,
+          d:"Stores id, filename, s3_key, size, sha256, status, ingestion_job_id, error, timestamps. Interface ready to swap for DynamoDB.", files:["backend/app/repositories/document_repository.py","backend/app/schemas/document.py"], reqs:["NFR-02"]},
+        {id:"s3", x:940, y:20, w:160, h:64, label:"Amazon S3", sub:"private bucket", group:"aws", phaseOf:1,
+          d:"Bucket configured by S3_BUCKET; will also be the Bedrock Knowledge Base data source in Phase 2."},
+        {id:"kb", x:700, y:520, w:180, h:64, label:"Bedrock KB ingestion", sub:"Phase 2", group:"ai", phaseOf:2,
+          d:"Next phase: after upload, start an ingestion job and track INDEXING → READY.", reqs:["FR-02"]}
+      ],
+      edges: [
+        {id:"e1", from:"client", to:"main", label:"HTTP"},
+        {id:"e2", from:"main", to:"health"},
+        {id:"e3", from:"main", to:"routes"},
+        {id:"e4", from:"main", to:"errors", label:"handlers"},
+        {id:"e5", from:"routes", to:"service", label:"Depends"},
+        {id:"e6", from:"service", to:"validate"},
+        {id:"e7", from:"service", to:"s3c", label:"put / delete"},
+        {id:"e8", from:"service", to:"repo", label:"add / get / list"},
+        {id:"e9", from:"s3c", to:"s3"},
+        {id:"e10", from:"service", to:"kb", label:"P2"}
+      ],
+      flows: {
+        "Successful upload": [
+          {t:"Client sends POST /api/v1/documents with multipart field file=notes.pdf.", n:["client","main"], e:["e1"]},
+          {t:"Router reads at most MAX_UPLOAD_MB + 1 bytes and hands them to DocumentService.", n:["main","routes","service"], e:["e3","e5"]},
+          {t:"Validation: .pdf extension, not empty, within size limit, %PDF- magic bytes.", n:["service","validate"], e:["e6"]},
+          {t:"S3Client puts documents/{uuid}/notes.pdf with SSE-AES256 and sha256 metadata.", n:["service","s3c","s3"], e:["e7","e9"]},
+          {t:"Repository stores the record with status UPLOADED.", n:["service","repo"], e:["e8"]},
+          {t:"201 Created with {id, filename, size_bytes, status} — internal fields hidden.", n:["routes","client"], e:["e5","e1"]}
+        ],
+        "Rejected upload": [
+          {t:"Client uploads notes.txt, a renamed ZIP, an empty file or a 25 MB PDF.", n:["client","routes"], e:["e1","e3"]},
+          {t:"Validation raises InvalidFileType / EmptyFile / FileTooLarge (an AppError).", n:["service","validate"], e:["e5","e6"]},
+          {t:"Nothing reaches S3 or the repository.", n:["s3c","repo"], e:[]},
+          {t:"Error handler returns 400 / 413 with {error:{code,message}}.", n:["errors","main","client"], e:["e4","e1"]}
+        ],
+        "S3 outage": [
+          {t:"Upload passes validation.", n:["routes","service","validate"], e:["e5","e6"]},
+          {t:"put_object fails after adaptive retries → StorageError.", n:["s3c","s3"], e:["e7","e9"]},
+          {t:"No record is written — S3 is written before the repository.", n:["repo"], e:[]},
+          {t:"502 STORAGE_ERROR returned to the client.", n:["errors","client"], e:["e4","e1"]}
+        ]
+      }
+    },
+    {
+      id: "seq", label: "Upload sequence", type: "sequence",
+      desc: "POST /api/v1/documents step by step.",
+      parts: ["Client","Router","DocumentService","pdf_validation","S3Client","Amazon S3","Repository"],
+      msgs: [
+        {f:0,t:1,l:"POST /documents (file)"},
+        {f:1,t:1,l:"read ≤ limit+1 bytes"},
+        {f:1,t:2,l:"upload(filename, data)"},
+        {f:2,t:3,l:"validate_pdf()"},
+        {f:3,t:2,l:"ok · sanitize_filename()"},
+        {f:2,t:4,l:"put_pdf(key, data, sha256)"},
+        {f:4,t:5,l:"PutObject SSE-AES256"},
+        {f:5,t:4,l:"200 OK"},
+        {f:2,t:6,l:"add(Document UPLOADED)"},
+        {f:2,t:1,l:"Document"},
+        {f:1,t:0,l:"201 {id, filename, status}"}
+      ]
+    },
+    {
+      id: "api", label: "API & errors", type: "graph",
+      desc: "Endpoints delivered in Phase 1 and the error codes each can return. Click an endpoint for details.",
+      width: 1120, height: 420,
+      nodes: [
+        {id:"h1", x:20, y:30, w:220, h:56, label:"GET /health", sub:"200 ok", group:"api", phaseOf:1, d:"Liveness probe.", reqs:["FR-07.1"]},
+        {id:"h2", x:20, y:110, w:220, h:56, label:"GET /health/ready", sub:"200 ready · 503 not_ready", group:"api", phaseOf:1, d:"Returns checks{s3_bucket_configured, knowledge_base_configured, model_configured}.", reqs:["FR-07.1"]},
+        {id:"d1", x:20, y:190, w:220, h:56, label:"POST /documents", sub:"201 Document", group:"api", phaseOf:1, d:"multipart/form-data with field file.", files:["backend/tests/test_documents.py"], reqs:["FR-01"]},
+        {id:"d2", x:20, y:270, w:220, h:56, label:"GET /documents[/{id}]", sub:"200 list / item", group:"api", phaseOf:1, d:"List newest first, or one document.", reqs:["FR-01.8"]},
+        {id:"d3", x:20, y:350, w:220, h:56, label:"DELETE /documents/{id}", sub:"204", group:"api", phaseOf:1, d:"Removes S3 object then the record.", reqs:["FR-01.8"]},
+        {id:"c1", x:560, y:20, w:260, h:50, label:"INVALID_FILE_TYPE · 400", group:"aws", d:"Wrong extension or content not starting with %PDF-."},
+        {id:"c2", x:560, y:85, w:260, h:50, label:"EMPTY_FILE · 400", group:"aws", d:"Zero-byte upload."},
+        {id:"c3", x:560, y:150, w:260, h:50, label:"FILE_TOO_LARGE · 413", group:"aws", d:"Exceeds MAX_UPLOAD_MB (default 20)."},
+        {id:"c4", x:560, y:215, w:260, h:50, label:"VALIDATION_ERROR · 422", group:"aws", d:"Missing multipart field or malformed request."},
+        {id:"c5", x:560, y:280, w:260, h:50, label:"DOCUMENT_NOT_FOUND · 404", group:"aws", d:"Unknown document id."},
+        {id:"c6", x:560, y:345, w:260, h:50, label:"STORAGE_ERROR · 502", group:"aws", d:"S3 unavailable after retries."}
+      ],
+      edges: [
+        {id:"a1",from:"d1",to:"c1"},{id:"a2",from:"d1",to:"c2"},{id:"a3",from:"d1",to:"c3"},
+        {id:"a4",from:"d1",to:"c4"},{id:"a5",from:"d1",to:"c6"},
+        {id:"a6",from:"d2",to:"c5"},{id:"a7",from:"d3",to:"c5"},{id:"a8",from:"d3",to:"c6"}
+      ],
+      flows: {
+        "Errors from POST /documents": [
+          {t:"POST /documents can fail with five codes.", n:["d1"], e:[]},
+          {t:"Client-side mistakes: wrong type, empty, too large, malformed request.", n:["d1","c1","c2","c3","c4"], e:["a1","a2","a3","a4"]},
+          {t:"Infrastructure: S3 unavailable → 502.", n:["d1","c6"], e:["a5"]}
+        ],
+        "Errors from GET / DELETE": [
+          {t:"Unknown ids → 404 DOCUMENT_NOT_FOUND.", n:["d2","d3","c5"], e:["a6","a7"]},
+          {t:"DELETE can also hit an S3 failure → 502.", n:["d3","c6"], e:["a8"]}
+        ]
+      }
+    }
+  ],
+  links: [
+    ["Phase 0 · Architecture","phase-0-architecture.html"],
+    ["Phase 1 · Backend & upload","phase-1-backend-upload.html"]
+  ]
+};
+</script>
+
+<script>
+/* ===================== DIAGRAM ENGINE (shared across phases) ===================== */
+(function(){
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = id => document.getElementById(id);
+  const el = (tag, attrs={}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const D = DIAGRAM;
+  let view = null, steps = [], stepIdx = -1, timer = null;
+
+  // Header
+  $("title").textContent = D.title;
+  $("goal").textContent = D.goal;
+  const meta = $("meta");
+  const chip = html => { const s = document.createElement("span"); s.className="chip"; s.innerHTML = html; meta.appendChild(s); };
+  chip("Branch <code>" + D.branch + "</code>");
+  (D.reqs||[]).forEach(r => chip(r));
+  $("footer").innerHTML = "Other diagrams: " + D.links.map(([t,h]) => `<a href="${h}">${t}</a>`).join(" · ");
+
+  // Tabs
+  D.views.forEach((v,i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role","tab"); b.textContent = v.label; b.dataset.id = v.id;
+    b.addEventListener("click", () => show(v.id));
+    $("tabs").appendChild(b);
+  });
+
+  function stateOf(n){
+    if (n.phaseOf === undefined) return "";
+    if (n.phaseOf === D.phase) return "new";
+    return n.phaseOf < D.phase ? "done" : "planned";
+  }
+  const fill = g => `var(--g-${g||"client"})`;
+  const stroke = g => `var(--g-${g||"client"}-s)`;
+
+  function border(n, tx, ty){
+    // intersection of the line (center → target) with node rectangle
+    const cx = n.x + n.w/2, cy = n.y + n.h/2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx,cy];
+    const sx = (n.w/2) / Math.abs(dx || 1e-9), sy = (n.h/2) / Math.abs(dy || 1e-9);
+    const s = Math.min(sx, sy);
+    return [cx + dx*s, cy + dy*s];
+  }
+
+  function renderGraph(v){
+    const svg = el("svg", {viewBox:`0 0 ${v.width} ${v.height}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["arr","var(--muted)"],["arrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto-start-reverse"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const byId = Object.fromEntries(v.nodes.map(n => [n.id,n]));
+    const eg = el("g", {}, svg);
+    v.edges.forEach(e => {
+      const a = byId[e.from], b = byId[e.to];
+      const [x1,y1] = border(a, b.x+b.w/2, b.y+b.h/2);
+      const [x2,y2] = border(b, a.x+a.w/2, a.y+a.h/2);
+      const g = el("g", {class:"edge", "data-id":e.id}, eg);
+      el("path", {d:`M${x1},${y1} L${x2},${y2}`, "marker-end":"url(#arr)"}, g);
+      if (e.label){
+        const t = el("text", {x:(x1+x2)/2, y:(y1+y2)/2 - 5, "text-anchor":"middle"}, g);
+        t.textContent = e.label;
+      }
+    });
+    v.nodes.forEach(n => {
+      const g = el("g", {class:`node ${stateOf(n)}`, "data-id":n.id, tabindex:0, role:"button",
+        "aria-label": n.label + (n.sub ? ", " + n.sub : "")}, svg);
+      el("rect", {x:n.x, y:n.y, width:n.w, height:n.h, rx:10, fill:fill(n.group), stroke:stroke(n.group)}, g);
+      const t = el("text", {x:n.x+n.w/2, y:n.y + (n.sub? n.h/2 - 4 : n.h/2 + 5), "text-anchor":"middle", "font-weight":600}, g);
+      t.textContent = n.label;
+      if (n.sub){ const s = el("text", {class:"sub", x:n.x+n.w/2, y:n.y+n.h/2+13, "text-anchor":"middle"}, g); s.textContent = n.sub; }
+      if (n.phaseOf !== undefined){
+        const p = el("text", {class:"sub", x:n.x+n.w-8, y:n.y+14, "text-anchor":"end"}, g); p.textContent = "P" + n.phaseOf;
+      }
+      const pick = () => select(n, g);
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", ev => { if (ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); pick(); }});
+    });
+    return svg;
+  }
+
+  function renderSequence(v){
+    const colW = 140, top = 50, rowH = 40, pad = 70;
+    const W = pad*2 + colW*(v.parts.length-1), H = top + 30 + rowH*v.msgs.length + 20;
+    const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["sarr","var(--muted)"],["sarrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const X = i => pad + i*colW;
+    v.parts.forEach((p,i) => {
+      el("line", {class:"seq-life", x1:X(i), y1:top+20, x2:X(i), y2:H-10}, svg);
+      const g = el("g", {class:"node"}, svg);
+      el("rect", {x:X(i)-60, y:top-22, width:120, height:40, rx:8, fill:"var(--surface-2)", stroke:"var(--border)"}, g);
+      const t = el("text", {x:X(i), y:top+3, "text-anchor":"middle", "font-weight":600}, g); t.textContent = p;
+    });
+    v.msgs.forEach((m,i) => {
+      const y = top + 50 + i*rowH;
+      const g = el("g", {class:"seq-msg", "data-i":i}, svg);
+      const dir = m.t > m.f ? 1 : -1;
+      el("line", {x1:X(m.f), y1:y, x2:X(m.t) - dir*2, y2:y, "marker-end":"url(#sarr)"}, g);
+      const t = el("text", {x:(X(m.f)+X(m.t))/2, y:y-6, "text-anchor":"middle"}, g); t.textContent = m.l;
+      const n = el("text", {class:"num", x:Math.min(X(m.f),X(m.t)) + 4, y:y+14}, g); n.textContent = i+1;
+    });
+    return svg;
+  }
+
+  function select(n, g){
+    document.querySelectorAll(".node.sel").forEach(x => x.classList.remove("sel"));
+    if (g) g.classList.add("sel");
+    const st = stateOf(n);
+    const stLabel = {new:"New in this phase", done:"Delivered earlier", planned:"Planned"}[st] || "";
+    $("detail").innerHTML =
+      `<h2>${n.label}</h2>` +
+      (n.sub ? `<div class="tag">${n.sub}</div>` : "") +
+      (n.phaseOf !== undefined ? `<div class="tag">Phase ${n.phaseOf} · ${stLabel}</div>` : "") +
+      `<p>${n.d || ""}</p>` +
+      (n.files && n.files.length ? `<strong>Files / branch</strong><ul>${n.files.map(f=>`<li><code>${f}</code></li>`).join("")}</ul>` : "") +
+      (n.reqs && n.reqs.length ? `<strong>Requirements</strong><div>${n.reqs.map(r=>`<span class="tag">${r}</span>`).join("")}</div>` : "");
+  }
+
+  function clearHL(){
+    document.querySelectorAll("#canvas .hl, #canvas .dim").forEach(x => x.classList.remove("hl","dim"));
+    document.querySelectorAll("#canvas .edge path, #canvas .seq-msg line").forEach(p => {
+      p.setAttribute("marker-end", p.closest(".seq-msg") ? "url(#sarr)" : "url(#arr)");
+    });
+  }
+
+  function applyStep(){
+    clearHL();
+    const total = steps.length;
+    $("prev").disabled = stepIdx <= 0;
+    $("next").disabled = stepIdx >= total-1;
+    if (stepIdx < 0){ $("stepText").textContent = total ? `Press Next or Play to walk through ${total} steps.` : "No step-through for this view."; return; }
+    const s = steps[stepIdx];
+    $("stepText").textContent = `Step ${stepIdx+1}/${total}: ${s.t}`;
+    if (view.type === "graph"){
+      document.querySelectorAll("#canvas .edge").forEach(e => e.classList.add("dim"));
+      (s.n||[]).forEach(id => { const g = document.querySelector(`#canvas .node[data-id="${id}"]`); if (g) g.classList.add("hl"); });
+      (s.e||[]).forEach(id => { const g = document.querySelector(`#canvas .edge[data-id="${id}"]`);
+        if (g){ g.classList.remove("dim"); g.classList.add("hl"); g.querySelector("path").setAttribute("marker-end","url(#arrhl)"); } });
+    } else {
+      document.querySelectorAll("#canvas .seq-msg").forEach((g,i) => {
+        if (i === stepIdx){ g.classList.add("hl"); g.querySelector("line").setAttribute("marker-end","url(#sarrhl)"); }
+        else if (i > stepIdx) g.classList.add("dim");
+      });
+    }
+  }
+
+  function stop(){ if (timer){ clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; } }
+
+  function loadFlow(){
+    stop();
+    if (view.type === "sequence") steps = view.msgs.map((m,i) => ({t: `${view.parts[m.f]} → ${view.parts[m.t]}: ${m.l}`}));
+    else steps = (view.flows && view.flows[$("flow").value]) || [];
+    stepIdx = -1; applyStep();
+    const has = steps.length > 0;
+    ["prev","next","play","reset"].forEach(id => $(id).style.display = has ? "" : "none");
+  }
+
+  function show(id){
+    stop();
+    view = D.views.find(v => v.id === id);
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.id === id));
+    $("viewDesc").textContent = view.desc || "";
+    const c = $("canvas"); c.innerHTML = "";
+    c.appendChild(view.type === "sequence" ? renderSequence(view) : renderGraph(view));
+    const flows = view.flows ? Object.keys(view.flows) : [];
+    $("flowWrap").style.display = flows.length ? "" : "none";
+    $("flow").innerHTML = flows.map(f => `<option>${f}</option>`).join("");
+    loadFlow();
+  }
+
+  $("flow").addEventListener("change", loadFlow);
+  $("prev").addEventListener("click", () => { stop(); if (stepIdx > 0){ stepIdx--; applyStep(); } });
+  $("next").addEventListener("click", () => { stop(); if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } });
+  $("reset").addEventListener("click", () => { stop(); stepIdx = -1; applyStep(); });
+  $("play").addEventListener("click", () => {
+    if (timer){ stop(); return; }
+    if (stepIdx >= steps.length-1) stepIdx = -1;
+    $("play").textContent = "❚❚ Pause";
+    const tick = () => { if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } else stop(); };
+    tick(); timer = setInterval(tick, 1800);
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest && ev.target.closest("select")) return;
+    if (ev.key === "ArrowRight") $("next").click();
+    if (ev.key === "ArrowLeft") $("prev").click();
+  });
+
+  show(D.views[0].id);
+})();
+</script>
+</body>
+</html>

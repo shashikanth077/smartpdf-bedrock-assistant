@@ -26,5 +26,13 @@ description: Start, execute and finish a SmartPDF delivery phase – creates the
 1. `cd backend && pytest && ruff check app tests` (and `npm test && npm run lint` for frontend).
 2. Create `docs/diagrams/phase-<n>-<slug>.html` using the `phase-diagram` skill.
 3. Update the status column in `docs/PLAN.md` (this phase ✅, next phase ⏳ Next).
-4. Commit with a message like `Phase <n>: <summary> (FR-xx)`.
-5. `git push -u origin feature/phase-<n>-<slug>`.
+4. Update `README.md` (it's the owner's public GitHub showcase, so keep it polished):
+   - status badges (tests count, coverage, "Phase N of 6 complete") and the project status table
+   - "Features delivered so far": add a section for this phase
+   - API table (mark delivered endpoints ✅), project structure, getting-started commands
+   - add a screenshot of the new diagram to `docs/images/phase-<n>-<slug>.png`
+     (Playwright, deviceScaleFactor 2, screenshot of `.layout`) and link it in the diagrams table
+   - AWS setup section: the owner will configure AWS later. Document the steps, never claim
+     the app was run against real AWS.
+5. Commit with a message like `Phase <n>: <summary> (FR-xx)`.
+6. `git push -u origin feature/phase-<n>-<slug>`.
