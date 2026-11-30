@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     bedrock_data_source_id: str = ""
     bedrock_model_arn: str = ""
 
+    # RAG tuning (FR-03) – small defaults keep token cost low on a free-plan budget
+    rag_number_of_results: int = Field(default=6, ge=1, le=20)
+    rag_max_tokens: int = Field(default=700, ge=64, le=4096)
+    rag_temperature: float = Field(default=0.2, ge=0.0, le=1.0)
+
     max_upload_mb: int = Field(default=20, ge=1, le=200)
     cors_origins: list[str] = ["http://localhost:5173"]
     database_path: str = "./data/smartpdf.db"
@@ -27,6 +32,10 @@ class Settings(BaseSettings):
     @property
     def kb_configured(self) -> bool:
         return bool(self.bedrock_kb_id and self.bedrock_data_source_id)
+
+    @property
+    def rag_configured(self) -> bool:
+        return bool(self.bedrock_kb_id and self.bedrock_model_arn)
 
     @property
     def max_upload_bytes(self) -> int:

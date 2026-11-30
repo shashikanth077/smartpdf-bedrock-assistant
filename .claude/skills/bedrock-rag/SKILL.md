@@ -40,8 +40,11 @@ client.retrieve_and_generate(
     },
 )
 ```
-`TEMPLATE` must contain `$search_results$` and instruct the model to answer only from the
-results and say when the answer is not in the document.
+`TEMPLATE` must contain `$search_results$`, `$output_format_instructions$` (needed for
+citations) and `$query$`, and instruct the model to answer only from the results and say when
+the answer is not in the document. Implemented in `backend/app/clients/bedrock_rag_client.py`.
+If Bedrock rejects a stale `sessionId` (ValidationException / ResourceNotFoundException), retry
+once without it.
 
 ## Citations
 `response["citations"][*]["retrievedReferences"][*]`:

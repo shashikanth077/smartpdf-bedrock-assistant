@@ -90,7 +90,8 @@ Amazon Bedrock Knowledge Bases, and always show the source page references.
 | FR-03.2 | Retrieve relevant chunks only from that document. | KB retrieval filter on `x-amz-bedrock-kb-source-uri` equals the document's S3 URI. |
 | FR-03.3 | Pass retrieved context to the foundation model (Claude or Amazon Nova) through Bedrock. | Uses `RetrieveAndGenerate` (or Retrieve + Converse). Model id configurable. |
 | FR-03.4 | Generate a grounded answer; if context is insufficient, say so instead of guessing. | Prompt template enforces grounding. |
-| FR-03.5 | Support follow-up questions in the same chat session. | Bedrock `sessionId` reused per document chat. |
+| FR-03.5 | Support follow-up questions in the same chat session. | Bedrock `sessionId` reused per document chat; expired session transparently restarted. |
+| FR-03.6 | Keep answers cheap. | `RAG_NUMBER_OF_RESULTS` (6), `RAG_MAX_TOKENS` (700), `RAG_TEMPERATURE` (0.2) configurable. |
 
 ### FR-04: Source References
 | ID | Requirement | Acceptance criteria |
@@ -165,7 +166,9 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | DELETE | `/api/v1/documents/{id}` | Delete document | 1 |
 | GET | `/api/v1/documents/{id}/status` | Refresh ingestion status | 2 |
 | POST | `/api/v1/documents/{id}/reindex` | Retry a failed / not-started indexing | 2 |
-| POST | `/api/v1/documents/{id}/chat` | Ask a question | 3 |
+| POST | `/api/v1/documents/{id}/chat` | Ask a question `{question, session_id?}` | 3 |
+| GET | `/api/v1/documents/{id}/chat` | Chat history | 3 |
+| DELETE | `/api/v1/documents/{id}/chat` | Clear chat / new session | 3 |
 | POST | `/api/v1/documents/{id}/actions/{action}` | summary / topics / questions | 5 |
 
 ### 6.2 Data model – `Document`
@@ -186,13 +189,17 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 
 ```json
 {
+  "id": "message-uuid",
+  "question": "What is machine learning?",
   "answer": "string (markdown)",
   "session_id": "bedrock-session-id",
   "citations": [
-    {"page": 4, "excerpt": "…", "source_uri": "s3://…", "score": 0.82}
-  ]
+    {"page": 4, "excerpt": "…", "source_uri": "s3://…"}
+  ],
+  "created_at": "2026-11-30T10:00:00Z"
 }
 ```
+Chat messages are stored in SQLite (`chat_messages`) per document and deleted with the document.
 
 ---
 
@@ -207,6 +214,9 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | `BEDROCK_DATA_SOURCE_ID` | – | KB S3 data source id |
 | `BEDROCK_MODEL_ARN` | Amazon Nova Lite ARN (see `docs/AWS_SETUP.md`) | Generation model; Nova chosen for free-tier cost |
 | `MAX_UPLOAD_MB` | `20` | Upload limit |
+| `RAG_NUMBER_OF_RESULTS` | `6` | Chunks retrieved per question |
+| `RAG_MAX_TOKENS` | `700` | Max answer tokens |
+| `RAG_TEMPERATURE` | `0.2` | Generation temperature |
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed origins |
 | `DATABASE_PATH` | `./data/smartpdf.db` | SQLite metadata |
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Frontend API base |
@@ -226,6 +236,7 @@ FastAPI  ── routes ─► services ─► clients (boto3) ─► AWS
 | `INVALID_STATE` | 409 | Action not allowed in current document state |
 | `STORAGE_ERROR` | 502 | S3 failure |
 | `BEDROCK_ERROR` | 502 | Bedrock failure |
+| `AI_NOT_CONFIGURED` | 503 | No Knowledge Base / model configured |
 | `VALIDATION_ERROR` | 422 | Request body invalid |
 
 ---

@@ -11,9 +11,9 @@ Built with **React**, **FastAPI** and **Amazon Bedrock** using Retrieval-Augment
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![AWS](https://img.shields.io/badge/Amazon%20Bedrock-RAG-FF9900?logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-49%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
-![Status](https://img.shields.io/badge/status-Phase%202%20of%206%20complete-blue)
+![Tests](https://img.shields.io/badge/tests-67%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)
+![Status](https://img.shields.io/badge/status-Phase%203%20of%206%20complete-blue)
 
 </div>
 
@@ -42,8 +42,8 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 | 0 | Requirements, delivery plan, architecture, Claude Code skills & agents | ✅ Done |
 | 1 | FastAPI backend, PDF validation, upload to S3, document management API | ✅ Done |
 | 2 | Bedrock Knowledge Base ingestion (chunking, embeddings, indexing status) | ✅ Done |
-| 3 | RAG question answering with page citations | ⏳ Next |
-| 4 | React + Bootstrap 5 + SCSS chat interface | 🔜 Planned |
+| 3 | RAG question answering with page citations | ✅ Done |
+| 4 | React + Bootstrap 5 + SCSS chat interface | ⏳ Next |
 | 5 | Study tools: summary, main topics, practice questions; observability | 🔜 Planned |
 | 6 | Docker, CI, IAM policy, deployment guide | 🔜 Planned |
 
@@ -63,7 +63,9 @@ flowchart LR
     KB -- write vectors --> VS[(S3 Vectors)]
     API -- question --> RAG[RetrieveAndGenerate]
     RAG -- search filtered to this PDF --> VS
-    RAG -- prompt + context --> FM[Claude / Amazon Nova]
+    RAG -- prompt + context --> FM[Amazon Nova Lite]
+    RAG -- answer + page citations --> API
+    API --> DB
 ```
 
 **How a question is answered (RAG):**
@@ -92,9 +94,9 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 |---|---|
 | [![Phase 0](docs/images/phase-0-architecture.png)](docs/diagrams/phase-0-architecture.html) | [![Phase 1](docs/images/phase-1-backend-upload.png)](docs/diagrams/phase-1-backend-upload.html) |
 
-| Phase 2 – Document processing |
-|---|
-| [![Phase 2](docs/images/phase-2-document-processing.png)](docs/diagrams/phase-2-document-processing.html) |
+| Phase 2 – Document processing | Phase 3 – RAG chat |
+|---|---|
+| [![Phase 2](docs/images/phase-2-document-processing.png)](docs/diagrams/phase-2-document-processing.html) | [![Phase 3](docs/images/phase-3-rag-chat.png)](docs/diagrams/phase-3-rag-chat.html) |
 
 ## 🧰 Tech stack
 
@@ -126,6 +128,16 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - Knowledge Base busy? The upload still succeeds and indexing is retried on the next status poll
 - Works with no AWS configured (local development), documents just stay `UPLOADED`
 - 49 automated tests, 97% coverage; the Bedrock client is verified against botocore's stubbed API contract
+
+**Phase 3 – RAG chat with page citations**
+- `POST /documents/{id}/chat` answers using Bedrock **RetrieveAndGenerate** with **Amazon Nova Lite**
+- Retrieval is **filtered to the selected PDF**, so answers never mix documents
+- Grounded prompt: when the document doesn't contain the answer, the assistant says so instead of guessing
+- Each answer returns **citations**: page number + excerpt, de-duplicated and sorted by page
+- Follow-up questions keep context via the Bedrock session; expired sessions restart transparently
+- Chat history stored per document in SQLite (`GET` / `DELETE /documents/{id}/chat`)
+- Cost knobs: chunks per question (6), max answer tokens (700), temperature (0.2)
+- 67 automated tests, 98% coverage; the request shape is verified against botocore's API model
 
 ## 📁 Project structure
 
@@ -199,7 +211,9 @@ Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedroc
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document | 1 ✅ |
 | `GET` | `/api/v1/documents/{id}/status` | Indexing status (refreshed from Bedrock) | 2 ✅ |
 | `POST` | `/api/v1/documents/{id}/reindex` | Retry failed indexing | 2 ✅ |
-| `POST` | `/api/v1/documents/{id}/chat` | Ask a question | 3 |
+| `POST` | `/api/v1/documents/{id}/chat` | Ask a question (answer + page citations) | 3 ✅ |
+| `GET` | `/api/v1/documents/{id}/chat` | Chat history | 3 ✅ |
+| `DELETE` | `/api/v1/documents/{id}/chat` | Clear chat / start new session | 3 ✅ |
 | `POST` | `/api/v1/documents/{id}/actions/{action}` | Summary / topics / questions | 5 |
 
 Example upload:
@@ -217,6 +231,27 @@ curl -F "file=@notes.pdf" http://localhost:8000/api/v1/documents
   "error_message": null,
   "created_at": "2026-11-30T10:00:00Z",
   "updated_at": "2026-11-30T10:00:00Z"
+}
+```
+
+Example question:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/documents/3f1c…/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is machine learning?"}'
+```
+
+```json
+{
+  "id": "a81e…",
+  "question": "What is machine learning?",
+  "answer": "Machine learning is a branch of AI where computers learn patterns from data…",
+  "session_id": "c5b2…",
+  "citations": [
+    {"page": 4, "excerpt": "Machine learning is the study of algorithms that improve through experience…", "source_uri": "s3://…/notes.pdf"}
+  ],
+  "created_at": "2026-11-30T10:05:00Z"
 }
 ```
 
