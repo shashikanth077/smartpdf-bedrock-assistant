@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartPDF · AWS Deployment</title>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#eef1f5; --text:#1b2330; --muted:#5d6878;
+  --border:#cfd6e0; --accent:#2f6fde; --accent-soft:#dbe7fb; --ok:#1f8a5b; --warn:#b26b00;
+  --g-client:#e7f0ff; --g-api:#e9f7ef; --g-aws:#fff3e0; --g-ai:#f3e8ff; --g-data:#e6f6f8;
+  --g-client-s:#4d7fd6; --g-api-s:#2e9a62; --g-aws-s:#d08300; --g-ai-s:#8a4fd8; --g-data-s:#1e93a3;
+  --hl:#ff7a1a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11151b; --surface:#1a2029; --surface-2:#232b36; --text:#e6ebf2; --muted:#9aa6b6;
+    --border:#364150; --accent:#6ea1ff; --accent-soft:#1f3354; --ok:#4cc38a; --warn:#f0a843;
+    --g-client:#1c2a44; --g-api:#173225; --g-aws:#3a2a12; --g-ai:#2c1f45; --g-data:#123338;
+    --g-client-s:#7ea6f0; --g-api-s:#5cc690; --g-aws-s:#f0a843; --g-ai-s:#b48cf2; --g-data-s:#4fc2d1;
+    --hl:#ff9a4d;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+header h1{margin:0 0 4px;font-size:1.5rem}
+header p{margin:0;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:.8rem}
+.chip code{font-size:.8rem}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
+.tabs button{border:1px solid var(--border);background:var(--surface);color:var(--text);
+  padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.view-desc{color:var(--muted);margin:0 0 8px;font-size:.9rem}
+svg{width:100%;height:auto;display:block}
+.node rect{stroke-width:1.5;transition:stroke .15s, stroke-width .15s}
+.node{cursor:pointer;outline:none}
+.node text{fill:var(--text);font-size:15px;pointer-events:none}
+.node text.sub{fill:var(--muted);font-size:12px}
+.node.planned rect{stroke-dasharray:6 4}
+.node.done{opacity:.55}
+.node.new rect{stroke:var(--accent)!important;stroke-width:3}
+.node:focus-visible rect,.node.sel rect{stroke:var(--text)!important;stroke-width:3}
+.node.hl rect{stroke:var(--hl)!important;stroke-width:3.5}
+.edge path{fill:none;stroke:var(--muted);stroke-width:1.5}
+.edge text{fill:var(--muted);font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round}
+.edge.hl path{stroke:var(--hl);stroke-width:3}
+.edge.hl text{fill:var(--hl);font-weight:600}
+.edge.dim{opacity:.25}
+.seq-life{stroke:var(--border);stroke-dasharray:4 4}
+.seq-msg line{stroke:var(--muted);stroke-width:1.5}
+.seq-msg text{fill:var(--text);font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.seq-msg .num{fill:var(--muted);font-size:11px}
+.seq-msg.hl line{stroke:var(--hl);stroke-width:3}
+.seq-msg.hl text{fill:var(--hl);font-weight:600}
+.seq-msg.dim{opacity:.3}
+.steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.steps button{border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+  border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit}
+.steps button:disabled{opacity:.45;cursor:default}
+.step-text{margin-top:8px;padding:8px 10px;background:var(--accent-soft);border-radius:8px;min-height:2.6em;font-size:.9rem}
+.flowsel{margin-left:auto}
+.flowsel select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
+#detail h2{margin:0 0 6px;font-size:1.1rem}
+#detail .tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:0 4px 4px 0}
+#detail ul{padding-left:18px;margin:6px 0}
+#detail code{font-size:.8rem;word-break:break-all}
+#detail .empty{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:12px;border-radius:3px;border:1.5px solid var(--muted);display:inline-block}
+.legend i.new{border:3px solid var(--accent)}
+.legend i.planned{border-style:dashed}
+.legend i.done{opacity:.5}
+
+.notes{margin-top:14px}
+.notes h2{margin:0 0 8px;font-size:1.05rem}
+.notes .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes li{margin:4px 0}
+.notes .ok{color:var(--ok);font-weight:600}
+.notes .warn{color:var(--warn);font-weight:600}
+.notes code{font-size:.82rem}
+footer{margin-top:20px;font-size:.85rem;color:var(--muted)}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title"></h1>
+    <p id="goal"></p>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="layout">
+    <div class="panel">
+      <p class="view-desc" id="viewDesc"></p>
+      <div id="canvas"></div>
+      <div class="steps" id="stepBar">
+        <button id="prev" type="button">◀ Prev</button>
+        <button id="next" type="button">Next ▶</button>
+        <button id="play" type="button">▶ Play</button>
+        <button id="reset" type="button">Reset</button>
+        <span class="flowsel" id="flowWrap"><label>Flow <select id="flow"></select></label></span>
+      </div>
+      <div class="step-text" id="stepText" aria-live="polite"></div>
+      <div class="legend">
+        <span><i class="new"></i>Added for the AWS deployment</span>
+        <span><i class="done"></i>Existing (earlier phases)</span>
+        <span><i class="planned"></i>Not built yet</span>
+        <span>Click a box for details · ←/→ to step</span>
+      </div>
+    </div>
+    <aside class="panel" id="detail" aria-live="polite"><p class="empty">Select a component to see its responsibility, files and requirements.</p></aside>
+  </div>
+
+  <section class="panel notes" aria-labelledby="status-h">
+    <h2 id="status-h">Verified status and open items</h2>
+    <div class="cols">
+      <div>
+        <span class="ok">Confirmed in the account (eu-north-1)</span>
+        <ul>
+          <li>ECS cluster <code>smartpdf-cluster</code>, service <code>smartpdf</code>: ACTIVE, 1 of 1 task, deployment COMPLETED.</li>
+          <li>Backend image present in ECR, tagged with a commit SHA.</li>
+          <li>Knowledge Base <code>UUNSQLE4J8</code> ACTIVE; data source on the SmartPDF bucket, prefix <code>documents/</code>.</li>
+          <li>AWS verify workflow passes 4 of 4 checks through OIDC.</li>
+          <li>Per-document retrieval filter returns only that document's chunks.</li>
+        </ul>
+      </div>
+      <div>
+        <span class="warn">Open items</span>
+        <ul>
+          <li><b>Vector store cost:</b> the Knowledge Base uses OpenSearch Serverless, not S3 Vectors as <code>docs/AWS_SETUP.md</code> planned. It has an always-on minimum charge, so check it against the free-plan credits.</li>
+          <li><b>Page numbers:</b> citations are chunk-level. A multi-page chunk is tagged page 1, so the cited page can be wrong.</li>
+          <li><b>READY timing:</b> a document can show READY before its own content is searchable.</li>
+          <li><b>Access:</b> HTTP only, one allow-listed address, and a public IP that changes when the task is replaced. No load balancer or TLS.</li>
+          <li><b>Last deployed-task check</b> (see <code>docs/DEPLOYMENT.md</code>) returned a refusal with zero citations; a grounded answer on the deployed task is still to be re-verified.</li>
+        </ul>
+      </div>
+      <div>
+        <span class="ok">Sources</span>
+        <ul>
+          <li><code>docs/AWS_SETUP.md</code>: account, bucket, Knowledge Base, models, IAM</li>
+          <li><code>docs/GITHUB_ACTIONS_AWS.md</code>: OIDC role and workflows</li>
+          <li><code>docs/DEPLOYMENT.md</code>: ECS deployment and verification</li>
+          <li><code>infra/README.md</code>: stacks, roles and files</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <footer id="footer"></footer>
+</div>
+
+<script>
+/* ===================== DIAGRAM DATA (AWS deployment) ===================== */
+const DIAGRAM = {
+  phase: 6,
+  title: "SmartPDF · AWS Deployment",
+  goal: "How SmartPDF runs on AWS in eu-north-1: ECS Fargate with nginx + FastAPI, EFS for SQLite, S3 + Bedrock Knowledge Base for RAG, and GitHub Actions deploying through OIDC with no stored keys.",
+  branch: "master",
+  reqs: ["NFR-03", "NFR-06", "NFR-10", "NFR-11"],
+  views: [
+    {
+      id: "arch", label: "Live architecture", type: "graph",
+      desc: "One Fargate task runs two containers on a shared network. Click any box for its purpose, files and settings; use Flow to step through a request.",
+      width: 1240, height: 690,
+      nodes: [
+        {id:"browser", x:20, y:270, w:160, h:64, label:"Browser", sub:"allow-listed network", group:"client",
+          d:"Reaches the app over plain HTTP on port 80. Only one trusted IPv4 /32 is allowed by the security group, because the app has no login."},
+        {id:"sg", x:230, y:270, w:180, h:64, label:"Security group", sub:"HTTP :80 from one /32", group:"data", phaseOf:6,
+          d:"Task security group. Ingress is a single CIDR set by the AllowedIpv4Cidr parameter; egress is open so the task can reach AWS APIs. Never widen to 0.0.0.0/0. Change it through the CloudFormation stack, not the console, or the stack drifts.", files:["infra/ecs-deployment-foundation.yaml"], reqs:["NFR-03"]},
+        {id:"alb", x:230, y:430, w:180, h:64, label:"ALB + HTTPS", sub:"not built", group:"data", phaseOf:7,
+          d:"Not deployed. Today the task has a public IPv4 address that changes when ECS replaces the task, and traffic is HTTP only. A load balancer with an ACM certificate would give a stable URL and TLS, at extra monthly cost.", files:["docs/DEPLOYMENT.md"]},
+        {id:"ecr", x:230, y:30, w:200, h:64, label:"ECR repositories", sub:"smartpdf/backend · /frontend", group:"aws", phaseOf:6,
+          d:"Two private repositories with scan-on-push. Images are tagged with the Git commit SHA by the deploy workflow. The backend repository was created first; the frontend one comes from the foundation stack.", files:["infra/ecs-deployment-foundation.yaml",".github/workflows/deploy-ecs.yml"]},
+        {id:"ecs", x:500, y:30, w:230, h:64, label:"ECS service smartpdf", sub:"Fargate · 0.5 vCPU · 1 GiB · 1 task", group:"aws", phaseOf:6,
+          d:"Cluster smartpdf-cluster, service smartpdf, network mode awsvpc, public IPv4 enabled, one task. The execution role smartpdf-ecs-execution pulls images from ECR and writes logs. There is no load balancer, so a replaced task gets a new public IP.", files:["infra/ecs/task-definition.json","docs/DEPLOYMENT.md"]},
+        {id:"logs", x:820, y:30, w:200, h:64, label:"CloudWatch Logs", sub:"/ecs/smartpdf/*", group:"data", phaseOf:6,
+          d:"Backend and frontend log groups with 30-day retention. Backend logs are JSON with a request id. View with: aws logs tail /ecs/smartpdf/backend --follow --region eu-north-1", files:["infra/ecs-deployment-foundation.yaml"], reqs:["NFR-11"]},
+        {id:"nginx", x:470, y:200, w:200, h:64, label:"frontend container", sub:"nginx :80 · React build", group:"client", phaseOf:6,
+          d:"Serves the static React build and proxies /api/ to the backend on 127.0.0.1:8000. Adds security headers (CSP, X-Frame-Options, nosniff) and a 21 MB body limit. Starts only after the backend health check passes.", files:["frontend/Dockerfile","frontend/nginx.conf","frontend/security-headers.conf"], reqs:["NFR-03","NFR-11"]},
+        {id:"api", x:470, y:380, w:200, h:64, label:"backend container", sub:"FastAPI :8000 · non-root", group:"api", phaseOf:6,
+          d:"The API. Credentials come from the task role, so no AWS keys exist in the image. Enforces upload limits and the AI cost guard (10 requests/min per client, 300/day). Always filters retrieval by the document's S3 URI so answers stay scoped to one PDF.", files:["backend/Dockerfile","backend/app/main.py","backend/app/clients/bedrock_rag_client.py"], reqs:["FR-03","FR-04","NFR-10"]},
+        {id:"efs", x:200, y:560, w:200, h:64, label:"EFS (encrypted)", sub:"SQLite at /app/data", group:"data", phaseOf:6,
+          d:"Holds the SQLite database (documents and chat history) so it survives task replacement. Mounted through an access point (uid 10001) with TLS in transit; the EFS security group only accepts NFS from the task.", files:["infra/ecs-deployment-foundation.yaml"], reqs:["NFR-03"]},
+        {id:"role", x:500, y:560, w:220, h:64, label:"Task role", sub:"smartpdf-ecs-task", group:"data", phaseOf:6,
+          d:"Least-privilege runtime role: S3 Put/Get/Delete on documents/* of one bucket; Bedrock StartIngestionJob, GetIngestionJob and Retrieve on one Knowledge Base; RetrieveAndGenerate; InvokeModel on the one configured model; EFS mount and write through the one access point. Separate from the GitHub deploy role.", files:["infra/ecs-deployment-foundation.yaml","infra/iam-policy.json"], reqs:["NFR-03"]},
+        {id:"s3", x:1000, y:170, w:210, h:64, label:"S3 bucket", sub:"smartpdf-docs-35979225", group:"aws", phaseOf:2,
+          d:"Stores uploaded PDFs under documents/{id}/. Public access blocked, AES-256 encryption. It is also the Knowledge Base data source (prefix documents/).", files:["backend/app/clients/s3_client.py"], reqs:["FR-01"]},
+        {id:"kb", x:1000, y:300, w:210, h:64, label:"Knowledge Base", sub:"ID UUNSQLE4J8", group:"ai", phaseOf:2,
+          d:"Bedrock Knowledge Base UUNSQLE4J8 with Titan Text Embeddings v2. The SmartPDF data source is CHHIRFLZKK, limited to documents/ in the SmartPDF bucket. Known behaviours: the default parser returns whole multi-page chunks tagged page 1, so page citations are chunk-level; and a document can show READY (from a sync job) a little before its own content is searchable.", files:["backend/app/clients/bedrock_kb_client.py","backend/app/services/ingestion_service.py"], reqs:["FR-02","FR-04"]},
+        {id:"oss", x:1000, y:430, w:210, h:64, label:"OpenSearch Serverless", sub:"vector store · always-on cost", group:"ai", phaseOf:2,
+          d:"The Knowledge Base uses an OpenSearch Serverless collection (bedrock-knowledge-base-cxlofc). This contradicts the cost plan in docs/AWS_SETUP.md, which chose S3 Vectors because OpenSearch Serverless has a large always-on minimum charge. Review this against the free-plan credits and consider moving to S3 Vectors.", files:["docs/AWS_SETUP.md"]},
+        {id:"models", x:1000, y:560, w:210, h:64, label:"Bedrock models", sub:"Titan Embeddings v2 · Nova Lite", group:"ai", phaseOf:2,
+          d:"Titan Text Embeddings v2 turns chunks into vectors; Amazon Nova Lite generates the answer. Cost knobs: RAG_NUMBER_OF_RESULTS, RAG_MAX_TOKENS, RAG_TEMPERATURE.", files:["backend/app/core/config.py"], reqs:["FR-03"]},
+        {id:"budget", x:20, y:430, w:160, h:64, label:"Budget alert", sub:"SmartPDF-5USD", group:"data", phaseOf:6,
+          d:"Monthly 5 USD budget with email alerts at 80% and 100% of actual spend. The older 1 USD zero-spend budget has no email subscriber, so it never notifies."}
+      ],
+      edges: [
+        {id:"a1", from:"browser", to:"sg", label:"HTTP :80"},
+        {id:"a2", from:"sg", to:"nginx"},
+        {id:"a3", from:"nginx", to:"api", label:"/api → 127.0.0.1:8000"},
+        {id:"a4", from:"api", to:"efs", label:"SQLite"},
+        {id:"a5", from:"role", to:"api", label:"temp credentials"},
+        {id:"a6", from:"api", to:"s3", label:"PutObject"},
+        {id:"a7", from:"api", to:"kb", label:"ingest · retrieve"},
+        {id:"a8", from:"kb", to:"s3", label:"sync PDFs"},
+        {id:"a9", from:"kb", to:"oss", label:"vectors"},
+        {id:"a10", from:"api", to:"models", label:"generate"},
+        {id:"a11", from:"ecr", to:"ecs", label:"image pull"},
+        {id:"a12", from:"ecs", to:"nginx", label:"runs"},
+        {id:"a13", from:"ecs", to:"logs", label:"logs"}
+      ],
+      flows: {
+        "Ask a question": [
+          {t:"The browser sends the question over HTTP :80. Only the allow-listed address gets through the security group.", n:["browser","sg"], e:["a1"]},
+          {t:"nginx receives it and proxies /api to the backend over the shared task network.", n:["sg","nginx","api"], e:["a2","a3"]},
+          {t:"The backend gets temporary credentials from the task role. No keys are stored in the image.", n:["role","api"], e:["a5"]},
+          {t:"It calls RetrieveAndGenerate, filtered to this one document's S3 URI.", n:["api","kb"], e:["a7"]},
+          {t:"The Knowledge Base searches OpenSearch Serverless for matching chunks.", n:["kb","oss"], e:["a9"]},
+          {t:"Nova Lite writes the answer from those chunks; citations come back with it.", n:["api","models"], e:["a10"]},
+          {t:"The answer is saved to SQLite on EFS and returned to the browser.", n:["api","efs"], e:["a4"]}
+        ],
+        "Upload a PDF": [
+          {t:"The browser uploads the PDF through nginx to the backend.", n:["browser","sg","nginx","api"], e:["a1","a2","a3"]},
+          {t:"The backend validates it (type, magic bytes, size) and stores it in S3 under documents/.", n:["api","s3"], e:["a6"]},
+          {t:"It starts a Knowledge Base ingestion job for the data source.", n:["api","kb"], e:["a7"]},
+          {t:"The Knowledge Base reads the PDF from S3 and writes embeddings to OpenSearch Serverless.", n:["kb","s3","oss"], e:["a8","a9"]},
+          {t:"Document metadata is saved to SQLite on EFS; status moves from INDEXING to READY.", n:["api","efs"], e:["a4"]}
+        ],
+        "Image start-up": [
+          {t:"ECS pulls the backend and frontend images from ECR using the execution role.", n:["ecr","ecs"], e:["a11"]},
+          {t:"Fargate starts both containers in one task; nginx waits for the backend health check.", n:["ecs","nginx","api"], e:["a12"]},
+          {t:"Container logs stream to CloudWatch Logs.", n:["ecs","logs"], e:["a13"]}
+        ]
+      }
+    },
+    {
+      id: "cicd", label: "CI/CD & identity", type: "graph",
+      desc: "GitHub Actions reaches AWS through OIDC federation, so no access keys are stored. Two separate roles keep verification read-only and deployment narrow.",
+      width: 1260, height: 620,
+      nodes: [
+        {id:"dev", x:20, y:270, w:170, h:64, label:"Developer", sub:"push · PR · run workflow", group:"client",
+          d:"Pushes and pull requests trigger CI. The two AWS workflows are started manually from the Actions tab."},
+        {id:"ci", x:260, y:60, w:230, h:64, label:"ci.yml", sub:"ruff · pytest · frontend · e2e · docker", group:"api", phaseOf:6,
+          d:"Runs on every push to master and feature branches and on pull requests. Uses no AWS credentials: AWS is mocked with moto and botocore Stubber.", files:[".github/workflows/ci.yml"], reqs:["NFR-06"]},
+        {id:"vwf", x:260, y:270, w:230, h:64, label:"aws-verify.yml", sub:"read-only smoke check", group:"aws", phaseOf:6,
+          d:"Fails fast if repository variables are missing, assumes the verify role, then runs backend/scripts/aws_smoke_check.py: STS identity, S3 bucket, Knowledge Base ACTIVE, model exists. Prints only the last four digits of the account id.", files:[".github/workflows/aws-verify.yml","backend/scripts/aws_smoke_check.py"]},
+        {id:"dwf", x:260, y:480, w:230, h:64, label:"deploy-ecs.yml", sub:"build · push · register · update", group:"aws", phaseOf:6,
+          d:"Builds both images, pushes them tagged with the commit SHA, registers a new task definition from infra/ecs/task-definition.json and updates the ECS service. It reads the foundation stack outputs for ids and role ARNs.", files:[".github/workflows/deploy-ecs.yml","infra/ecs/task-definition.json"]},
+        {id:"env", x:560, y:270, w:210, h:64, label:"GitHub Environment aws", sub:"variables, no secrets", group:"client", phaseOf:6,
+          d:"Holds AWS_ROLE_ARN, AWS_DEPLOY_ROLE_ARN, AWS_REGION, S3_BUCKET, S3_PREFIX, BEDROCK_KB_ID, BEDROCK_DATA_SOURCE_ID and BEDROCK_MODEL_ARN. The IAM trust policies only accept tokens from jobs that run in this environment.", files:["docs/GITHUB_ACTIONS_AWS.md"]},
+        {id:"oidc", x:850, y:270, w:210, h:64, label:"IAM OIDC provider", sub:"token.actions.githubusercontent.com", group:"data", phaseOf:6,
+          d:"Trusts GitHub's token issuer with audience sts.amazonaws.com. The role trust policies accept both GitHub subject formats: name-based and ID-based (repo:owner@id/repo@id:environment:aws). A name-only trust policy was rejected until the ID-based form was added.", files:["infra/github-oidc/github-oidc-role.yaml"]},
+        {id:"vrole", x:850, y:100, w:210, h:64, label:"Verify role", sub:"smartpdf-github-actions-verify", group:"data", phaseOf:6,
+          d:"Read-only: s3:ListBucket on one bucket, bedrock:GetKnowledgeBase and GetDataSource on one Knowledge Base, bedrock:GetFoundationModel on one model.", files:["infra/github-oidc/github-oidc-role.yaml"], reqs:["NFR-03"]},
+        {id:"drole", x:850, y:440, w:210, h:64, label:"Deploy role", sub:"smartpdf-github-actions-deploy", group:"data", phaseOf:6,
+          d:"Can push to the two ECR repositories, register task definitions, update the ECS service and read the foundation stack outputs. It deliberately has no S3 or Bedrock runtime permissions; those belong to the task role.", files:["infra/ecs-deployment-foundation.yaml"], reqs:["NFR-03"]},
+        {id:"vt", x:1090, y:100, w:150, h:64, label:"S3 · KB · model", sub:"read checks", group:"ai", phaseOf:2,
+          d:"The resources the smoke check inspects, without changing anything."},
+        {id:"dt", x:1090, y:440, w:150, h:64, label:"ECR · ECS", sub:"image + service", group:"aws", phaseOf:6,
+          d:"New images land in ECR; the service is updated to the new task definition and replaces its task."},
+        {id:"cfn", x:560, y:480, w:210, h:64, label:"CloudFormation stacks", sub:"foundation + verify role", group:"aws", phaseOf:6,
+          d:"smartpdf-ecs-foundation creates EFS, security groups, task and execution roles, the frontend repository, log groups and the deploy role. smartpdf-github-oidc creates the verify role. infra/bootstrap-aws.sh can deploy the verify role and set the GitHub variables.", files:["infra/ecs-deployment-foundation.yaml","infra/github-oidc/github-oidc-role.yaml","infra/bootstrap-aws.sh"]}
+      ],
+      edges: [
+        {id:"b1", from:"dev", to:"ci", label:"push / PR"},
+        {id:"b2", from:"dev", to:"vwf", label:"run manually"},
+        {id:"b3", from:"dev", to:"dwf", label:"run manually"},
+        {id:"b4", from:"vwf", to:"env", label:"vars"},
+        {id:"b5", from:"dwf", to:"env", label:"vars"},
+        {id:"b6", from:"env", to:"oidc", label:"OIDC token"},
+        {id:"b7", from:"oidc", to:"vrole", label:"AssumeRole"},
+        {id:"b8", from:"oidc", to:"drole", label:"AssumeRole"},
+        {id:"b9", from:"vrole", to:"vt", label:"read"},
+        {id:"b10", from:"drole", to:"dt", label:"push · update"},
+        {id:"b11", from:"dwf", to:"cfn", label:"read outputs"}
+      ],
+      flows: {
+        "Deploy to ECS": [
+          {t:"A developer starts Deploy to ECS from the Actions tab.", n:["dev","dwf"], e:["b3"]},
+          {t:"The job runs in the aws environment and reads its variables.", n:["dwf","env"], e:["b5"]},
+          {t:"GitHub issues an OIDC token; AWS checks audience and subject against the deploy role's trust policy.", n:["env","oidc","drole"], e:["b6","b8"]},
+          {t:"With short-lived credentials the job reads the foundation stack outputs.", n:["dwf","cfn"], e:["b11"]},
+          {t:"It pushes the backend and frontend images to ECR and updates the ECS service.", n:["drole","dt"], e:["b10"]}
+        ],
+        "AWS verify": [
+          {t:"A developer runs AWS verify.", n:["dev","vwf"], e:["b2"]},
+          {t:"The job checks that every required variable is set, then requests an OIDC token.", n:["vwf","env","oidc"], e:["b4","b6"]},
+          {t:"AWS exchanges the token for read-only credentials on the verify role.", n:["oidc","vrole"], e:["b7"]},
+          {t:"The smoke check reads S3, the Knowledge Base and the model and reports PASS or FAIL.", n:["vrole","vt"], e:["b9"]}
+        ]
+      }
+    },
+    {
+      id: "seq-upload", label: "Upload & index", type: "sequence",
+      desc: "What happens when a PDF is uploaded, from the browser to a searchable document.",
+      parts: ["Browser","nginx","FastAPI","S3","Knowledge Base","OpenSearch"],
+      msgs: [
+        {f:0,t:1,l:"POST /api/v1/documents (PDF)"},
+        {f:1,t:2,l:"proxy to 127.0.0.1:8000"},
+        {f:2,t:3,l:"PutObject documents/{id}/file.pdf"},
+        {f:2,t:4,l:"StartIngestionJob"},
+        {f:2,t:1,l:"201 status INDEXING"},
+        {f:4,t:3,l:"read PDF (service role)"},
+        {f:4,t:5,l:"embed with Titan v2, store vectors"},
+        {f:2,t:4,l:"GetIngestionJob (status poll)"},
+        {f:4,t:2,l:"COMPLETE → document READY"}
+      ]
+    },
+    {
+      id: "seq-chat", label: "Ask a question", type: "sequence",
+      desc: "A grounded answer with citations, scoped to one document by its S3 URI.",
+      parts: ["Browser","nginx","FastAPI","Knowledge Base","OpenSearch","Nova Lite"],
+      msgs: [
+        {f:0,t:1,l:"POST /documents/{id}/chat"},
+        {f:1,t:2,l:"proxy · cost guard 10/min, 300/day"},
+        {f:2,t:3,l:"RetrieveAndGenerate + source-uri filter"},
+        {f:3,t:4,l:"vector search (one document)"},
+        {f:4,t:3,l:"top chunks + page metadata"},
+        {f:3,t:5,l:"prompt + chunks"},
+        {f:5,t:3,l:"generated answer"},
+        {f:3,t:2,l:"answer + citations"},
+        {f:2,t:0,l:"answer, citations (page = chunk-level)"}
+      ]
+    }
+  ],
+  links: [
+    ["Phase 0 · Architecture","phase-0-architecture.html"],
+    ["Phase 1 · Backend & upload","phase-1-backend-upload.html"],
+    ["Phase 2 · Document processing","phase-2-document-processing.html"],
+    ["Phase 3 · RAG chat","phase-3-rag-chat.html"],
+    ["Phase 4 · React UI","phase-4-frontend.html"],
+    ["Phase 5 · Study tools","phase-5-study-tools.html"],
+    ["Phase 6 · Deploy","phase-6-hardening-deploy.html"]
+  ]
+};
+</script>
+
+<script>
+/* ===================== DIAGRAM ENGINE (shared across phases) ===================== */
+(function(){
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = id => document.getElementById(id);
+  const el = (tag, attrs={}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const D = DIAGRAM;
+  let view = null, steps = [], stepIdx = -1, timer = null;
+
+  // Header
+  $("title").textContent = D.title;
+  $("goal").textContent = D.goal;
+  const meta = $("meta");
+  const chip = html => { const s = document.createElement("span"); s.className="chip"; s.innerHTML = html; meta.appendChild(s); };
+  chip("Source <code>" + D.branch + "</code>");
+  (D.reqs||[]).forEach(r => chip(r));
+  $("footer").innerHTML = "Other diagrams: " + D.links.map(([t,h]) => `<a href="${h}">${t}</a>`).join(" · ");
+
+  // Tabs
+  D.views.forEach((v,i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role","tab"); b.textContent = v.label; b.dataset.id = v.id;
+    b.addEventListener("click", () => show(v.id));
+    $("tabs").appendChild(b);
+  });
+
+  function stateOf(n){
+    if (n.phaseOf === undefined) return "";
+    if (n.phaseOf === D.phase) return "new";
+    return n.phaseOf < D.phase ? "done" : "planned";
+  }
+  const fill = g => `var(--g-${g||"client"})`;
+  const stroke = g => `var(--g-${g||"client"}-s)`;
+
+  function border(n, tx, ty){
+    // intersection of the line (center → target) with node rectangle
+    const cx = n.x + n.w/2, cy = n.y + n.h/2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx,cy];
+    const sx = (n.w/2) / Math.abs(dx || 1e-9), sy = (n.h/2) / Math.abs(dy || 1e-9);
+    const s = Math.min(sx, sy);
+    return [cx + dx*s, cy + dy*s];
+  }
+
+  function renderGraph(v){
+    const svg = el("svg", {viewBox:`0 0 ${v.width} ${v.height}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["arr","var(--muted)"],["arrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto-start-reverse"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const byId = Object.fromEntries(v.nodes.map(n => [n.id,n]));
+    const eg = el("g", {}, svg);
+    v.edges.forEach(e => {
+      const a = byId[e.from], b = byId[e.to];
+      const [x1,y1] = border(a, b.x+b.w/2, b.y+b.h/2);
+      const [x2,y2] = border(b, a.x+a.w/2, a.y+a.h/2);
+      const g = el("g", {class:"edge", "data-id":e.id}, eg);
+      el("path", {d:`M${x1},${y1} L${x2},${y2}`, "marker-end":"url(#arr)"}, g);
+      if (e.label){
+        const t = el("text", {x:(x1+x2)/2, y:(y1+y2)/2 - 5, "text-anchor":"middle"}, g);
+        t.textContent = e.label;
+      }
+    });
+    v.nodes.forEach(n => {
+      const g = el("g", {class:`node ${stateOf(n)}`, "data-id":n.id, tabindex:0, role:"button",
+        "aria-label": n.label + (n.sub ? ", " + n.sub : "")}, svg);
+      el("rect", {x:n.x, y:n.y, width:n.w, height:n.h, rx:10, fill:fill(n.group), stroke:stroke(n.group)}, g);
+      const t = el("text", {x:n.x+n.w/2, y:n.y + (n.sub? n.h/2 - 4 : n.h/2 + 5), "text-anchor":"middle", "font-weight":600}, g);
+      t.textContent = n.label;
+      if (n.sub){ const s = el("text", {class:"sub", x:n.x+n.w/2, y:n.y+n.h/2+13, "text-anchor":"middle"}, g); s.textContent = n.sub; }
+      if (n.phaseOf !== undefined){
+        const p = el("text", {class:"sub", x:n.x+n.w-8, y:n.y+14, "text-anchor":"end"}, g); p.textContent = "P" + n.phaseOf;
+      }
+      const pick = () => select(n, g);
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", ev => { if (ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); pick(); }});
+    });
+    return svg;
+  }
+
+  function renderSequence(v){
+    const colW = 140, top = 50, rowH = 40, pad = 70;
+    const W = pad*2 + colW*(v.parts.length-1), H = top + 30 + rowH*v.msgs.length + 20;
+    const svg = el("svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":v.label});
+    const defs = el("defs", {}, svg);
+    [["sarr","var(--muted)"],["sarrhl","var(--hl)"]].forEach(([id,c]) => {
+      const m = el("marker", {id, viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:11, markerHeight:11, markerUnits:"userSpaceOnUse", orient:"auto"}, defs);
+      el("path", {d:"M0,0 L10,5 L0,10 z", fill:c}, m);
+    });
+    const X = i => pad + i*colW;
+    v.parts.forEach((p,i) => {
+      el("line", {class:"seq-life", x1:X(i), y1:top+20, x2:X(i), y2:H-10}, svg);
+      const g = el("g", {class:"node"}, svg);
+      el("rect", {x:X(i)-60, y:top-22, width:120, height:40, rx:8, fill:"var(--surface-2)", stroke:"var(--border)"}, g);
+      const t = el("text", {x:X(i), y:top+3, "text-anchor":"middle", "font-weight":600}, g); t.textContent = p;
+    });
+    v.msgs.forEach((m,i) => {
+      const y = top + 50 + i*rowH;
+      const g = el("g", {class:"seq-msg", "data-i":i}, svg);
+      const dir = m.t > m.f ? 1 : -1;
+      el("line", {x1:X(m.f), y1:y, x2:X(m.t) - dir*2, y2:y, "marker-end":"url(#sarr)"}, g);
+      const t = el("text", {x:(X(m.f)+X(m.t))/2, y:y-6, "text-anchor":"middle"}, g); t.textContent = m.l;
+      const n = el("text", {class:"num", x:Math.min(X(m.f),X(m.t)) + 4, y:y+14}, g); n.textContent = i+1;
+    });
+    return svg;
+  }
+
+  function select(n, g){
+    document.querySelectorAll(".node.sel").forEach(x => x.classList.remove("sel"));
+    if (g) g.classList.add("sel");
+    const st = stateOf(n);
+    const stLabel = {new:"Added for the AWS deployment", done:"Existing (earlier phases)", planned:"Planned"}[st] || "";
+    $("detail").innerHTML =
+      `<h2>${n.label}</h2>` +
+      (n.sub ? `<div class="tag">${n.sub}</div>` : "") +
+      (n.phaseOf !== undefined ? `<div class="tag">Phase ${n.phaseOf} · ${stLabel}</div>` : "") +
+      `<p>${n.d || ""}</p>` +
+      (n.files && n.files.length ? `<strong>Files / branch</strong><ul>${n.files.map(f=>`<li><code>${f}</code></li>`).join("")}</ul>` : "") +
+      (n.reqs && n.reqs.length ? `<strong>Requirements</strong><div>${n.reqs.map(r=>`<span class="tag">${r}</span>`).join("")}</div>` : "");
+  }
+
+  function clearHL(){
+    document.querySelectorAll("#canvas .hl, #canvas .dim").forEach(x => x.classList.remove("hl","dim"));
+    document.querySelectorAll("#canvas .edge path, #canvas .seq-msg line").forEach(p => {
+      p.setAttribute("marker-end", p.closest(".seq-msg") ? "url(#sarr)" : "url(#arr)");
+    });
+  }
+
+  function applyStep(){
+    clearHL();
+    const total = steps.length;
+    $("prev").disabled = stepIdx <= 0;
+    $("next").disabled = stepIdx >= total-1;
+    if (stepIdx < 0){ $("stepText").textContent = total ? `Press Next or Play to walk through ${total} steps.` : "No step-through for this view."; return; }
+    const s = steps[stepIdx];
+    $("stepText").textContent = `Step ${stepIdx+1}/${total}: ${s.t}`;
+    if (view.type === "graph"){
+      document.querySelectorAll("#canvas .edge").forEach(e => e.classList.add("dim"));
+      (s.n||[]).forEach(id => { const g = document.querySelector(`#canvas .node[data-id="${id}"]`); if (g) g.classList.add("hl"); });
+      (s.e||[]).forEach(id => { const g = document.querySelector(`#canvas .edge[data-id="${id}"]`);
+        if (g){ g.classList.remove("dim"); g.classList.add("hl"); g.querySelector("path").setAttribute("marker-end","url(#arrhl)"); } });
+    } else {
+      document.querySelectorAll("#canvas .seq-msg").forEach((g,i) => {
+        if (i === stepIdx){ g.classList.add("hl"); g.querySelector("line").setAttribute("marker-end","url(#sarrhl)"); }
+        else if (i > stepIdx) g.classList.add("dim");
+      });
+    }
+  }
+
+  function stop(){ if (timer){ clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; } }
+
+  function loadFlow(){
+    stop();
+    if (view.type === "sequence") steps = view.msgs.map((m,i) => ({t: `${view.parts[m.f]} → ${view.parts[m.t]}: ${m.l}`}));
+    else steps = (view.flows && view.flows[$("flow").value]) || [];
+    stepIdx = -1; applyStep();
+    const has = steps.length > 0;
+    ["prev","next","play","reset"].forEach(id => $(id).style.display = has ? "" : "none");
+  }
+
+  function show(id){
+    stop();
+    view = D.views.find(v => v.id === id);
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.id === id));
+    $("viewDesc").textContent = view.desc || "";
+    $("detail").innerHTML = '<p class="empty">Select a component to see its responsibility, files and requirements.</p>';
+    const c = $("canvas"); c.innerHTML = "";
+    c.appendChild(view.type === "sequence" ? renderSequence(view) : renderGraph(view));
+    const flows = view.flows ? Object.keys(view.flows) : [];
+    $("flowWrap").style.display = flows.length ? "" : "none";
+    $("flow").innerHTML = flows.map(f => `<option>${f}</option>`).join("");
+    loadFlow();
+  }
+
+  $("flow").addEventListener("change", loadFlow);
+  $("prev").addEventListener("click", () => { stop(); if (stepIdx > 0){ stepIdx--; applyStep(); } });
+  $("next").addEventListener("click", () => { stop(); if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } });
+  $("reset").addEventListener("click", () => { stop(); stepIdx = -1; applyStep(); });
+  $("play").addEventListener("click", () => {
+    if (timer){ stop(); return; }
+    if (stepIdx >= steps.length-1) stepIdx = -1;
+    $("play").textContent = "❚❚ Pause";
+    const tick = () => { if (stepIdx < steps.length-1){ stepIdx++; applyStep(); } else stop(); };
+    tick(); timer = setInterval(tick, 1800);
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.target.closest && ev.target.closest("select")) return;
+    if (ev.key === "ArrowRight") $("next").click();
+    if (ev.key === "ArrowLeft") $("prev").click();
+  });
+
+  show(D.views[0].id);
+})();
+</script>
+</body>
+</html>

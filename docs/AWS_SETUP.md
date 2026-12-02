@@ -6,7 +6,16 @@ Phases 1–2 only need the S3 bucket and the Knowledge Base ids; the app runs an
 without any AWS account (documents just stay `UPLOADED`).
 
 > Console screens change often. Treat the click-paths below as a guide and check them against
-> the current AWS documentation. Nothing here has been run against a live account yet.
+> the current AWS documentation. This is a general setup walkthrough; SmartPDF also has a
+> restricted live ECS deployment in `eu-north-1` (see [`DEPLOYMENT.md`](DEPLOYMENT.md)).
+> The examples below use `us-east-1` for a new setup. Keep each account's bucket, Knowledge
+> Base, data source, model, and app in one region; do not mix these example values with the
+> deployed `eu-north-1` resources.
+
+**Live deployment note (2026-12-02):** S3 upload and Knowledge Base ingestion were exercised
+through ECS. Bedrock chat/action calls reached the service but returned a refusal with no
+citations, so a grounded answer has not yet been verified. See the deployment guide's
+verification record for exact status and commands.
 
 ## 1. Cost plan (read first)
 
@@ -149,3 +158,8 @@ status poll starts its own sync. A `FAILED` document can be retried with
 2. S3 → Vector buckets → delete the vector bucket/index created for it.
 3. S3 → empty and delete the document bucket.
 4. Remove the IAM user/keys and the budget if no longer needed.
+
+For the live ECS deployment, this list is not sufficient: Fargate, EFS, CloudWatch Logs, ECR,
+and the task's public IPv4 can also incur charges. Back up the EFS SQLite database and any
+required PDFs, then follow the ECS resource cleanup cautions in [`DEPLOYMENT.md`](DEPLOYMENT.md)
+before removing the foundation stack.

@@ -86,6 +86,114 @@ output. Keep `AWS_ROLE_ARN` set to the separate read-only verification role. The
 **Actions → Deploy to ECS → Run workflow**. The workflow summary reports the current
 IP-restricted URL. Fargate, EFS, and the task's public IPv4 address incur AWS charges.
 
+### Current live deployment (verified 2026-12-02)
+
+| Setting | Current value |
+|---|---|
+| AWS Region | `eu-north-1` |
+| CloudFormation stack | `smartpdf-ecs-foundation` (`UPDATE_COMPLETE`) |
+| ECS cluster / service | `smartpdf-cluster` / `smartpdf` |
+| Desired / running tasks | `1 / 1` |
+| Task sizing | `0.5 vCPU`, `1 GiB` memory |
+| ECR repositories | `smartpdf/backend`, `smartpdf/frontend` |
+| S3 document bucket | `smartpdf-docs-35979225` |
+| Bedrock Knowledge Base / data source | `UUNSQLE4J8` / `CHHIRFLZKK` |
+| Generation model | `amazon.nova-lite-v1:0` |
+| Runtime task role | `smartpdf-ecs-task` |
+| EFS database storage | `fs-03969aa195d1d87ae`, mounted at `/app/data` |
+| Allowed HTTP source | `158.129.205.242/32` |
+| Last observed task URL | `http://13.53.170.32/` |
+| Deployed image tag | `220828786d7caad604b1d5d9c8dc315baf289016` |
+| Successful deployment run | [GitHub Actions run 46931050701](https://github.com/shashikanth077/smartpdf-bedrock-assistant/actions/runs/46931050701) |
+
+The task URL is not stable: ECS may assign a different public IP when replacing the task.
+The security group allows HTTP only from the listed `/32`; update the CloudFormation parameter
+when the trusted network's public egress changes. The value above is the egress observed during
+the 2026-12-02 verification, not a permanent user IP. Do not broaden ingress to `0.0.0.0/0`.
+
+The browser downloads the React app from nginx in the frontend container. Nginx proxies `/api/`
+to `http://127.0.0.1:8000`; both containers share the Fargate task's `awsvpc` network namespace.
+FastAPI obtains AWS credentials from the `smartpdf-ecs-task` task role, then accesses S3 and the
+Bedrock Knowledge Base/runtime. No AWS keys are baked into the images. SQLite lives on encrypted
+EFS so task replacements retain metadata.
+
+### Verify the live deployment
+
+Get the current task URL after a redeployment (PowerShell):
+
+```powershell
+$taskArn = aws ecs list-tasks --cluster smartpdf-cluster --service-name smartpdf `
+  --region eu-north-1 --query 'taskArns[0]' --output text
+$eni = aws ecs describe-tasks --cluster smartpdf-cluster --tasks $taskArn `
+  --region eu-north-1 --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" `
+  --output text
+aws ec2 describe-network-interfaces --network-interface-ids $eni --region eu-north-1 `
+  --query 'NetworkInterfaces[0].Association.PublicIp' --output text
+```
+
+Test the UI and backend through nginx from an allowlisted network:
+
+```powershell
+$base = "http://<CURRENT_TASK_PUBLIC_IP>"
+curl.exe -i "$base/"
+curl.exe -i "$base/healthz"
+curl.exe -i "$base/api/v1/health"
+curl.exe -i "$base/api/v1/health/ready"
+curl.exe -i "$base/api/v1/actions"
+```
+
+`/api/v1/health/ready` only confirms that required configuration is present; it does not call
+S3 or Bedrock. For an AWS-backed flow, use a small PDF and expect Bedrock ingestion and model
+charges:
+
+```bash
+python scripts/smoke_test.py --pdf path/to/notes.pdf \
+  --base-url http://<CURRENT_TASK_PUBLIC_IP>/api/v1 --cleanup --timeout 900
+```
+
+The smoke test uploads the PDF, waits for `READY`, asks one question, runs one study action,
+and deletes the test document on success. If it exits after upload with an error, delete that
+test document explicitly using the API before retrying. The script's successful exit code only
+confirms successful HTTP responses; inspect the answer and citation count before calling RAG
+verified.
+
+**Last verification result:** the UI, `/healthz`, API health/readiness, and actions endpoint
+returned HTTP 200. A test PDF indexed successfully in 11 seconds, and chat/action requests
+reached Bedrock without AWS API errors. However, both generated responses were
+“Sorry, I am unable to assist with this request” with zero citations. Treat the deployed
+network and AWS integration as verified, but do not treat grounded answer generation as
+successfully validated until a real PDF produces an answer with citations.
+
+### Changing the allowed source network
+
+The allowed CIDR is managed by `AllowedIpv4Cidr` in the foundation stack. Before changing it,
+confirm the public egress CIDR of the network that needs access. Update the existing stack with
+the same VPC, subnet, bucket, Knowledge Base, data source, and model parameters, changing only
+`AllowedIpv4Cidr`; review the CloudFormation change set and confirm only the security-group
+ingress rule changes. Do not edit the security group out-of-band, or the stack will drift.
+
+PowerShell example for this stack (replace the CIDR with the trusted network's current egress):
+
+```powershell
+$allowedCidr = "<TRUSTED_EGRESS_IP>/32"
+aws cloudformation deploy --stack-name smartpdf-ecs-foundation `
+  --template-file infra/ecs-deployment-foundation.yaml `
+  --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides `
+    VpcId=vpc-0a2bb6c67642a7a9c `
+    SubnetId=subnet-054661002c98343c2 `
+    AllowedIpv4Cidr=$allowedCidr `
+    BucketName=smartpdf-docs-35979225 `
+    KnowledgeBaseId=UUNSQLE4J8 `
+    DataSourceId=CHHIRFLZKK `
+    ModelArn=arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-lite-v1:0 `
+  --no-execute-changeset
+```
+
+Review the change set ARN printed by the command with `aws cloudformation describe-change-set`.
+Execute it with `aws cloudformation execute-change-set --change-set-name <CHANGE_SET_ARN>` only
+after confirming it changes the ingress CIDR as intended.
+
 ## Built-in protections
 
 | Protection | Default | Setting |
@@ -111,7 +219,7 @@ Limits are per backend process. Requests over a limit get `429 RATE_LIMITED` wit
 | Update | `git pull && docker compose up -d --build` |
 | Backup metadata | `docker compose cp backend:/app/data/smartpdf.db ./smartpdf-backup.db` |
 | Stop | `docker compose down` (add `-v` to delete the SQLite volume) |
-| ECS backend logs | `aws logs tail /ecs/smartpdf/backend --follow` |
+| ECS backend logs | `aws logs tail /ecs/smartpdf/backend --follow --region eu-north-1` |
 
 ## Continuous integration
 
@@ -128,4 +236,7 @@ CI never uses AWS credentials and makes no Bedrock calls.
 
 `docker compose down -v`, then follow the clean-up section of [`AWS_SETUP.md`](AWS_SETUP.md)
 (delete the Knowledge Base, the S3 Vectors bucket and the document bucket) and terminate any
-EC2 instance.
+EC2 instance. The ECS deployment continues to incur Fargate, EFS, log-storage, and public IPv4
+charges while its resources remain. Back up the EFS SQLite database and any required PDFs before
+removing ECS resources; review the foundation stack before deleting it because it owns EFS,
+ECR, IAM, security groups, and log groups.

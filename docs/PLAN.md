@@ -89,9 +89,11 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
   `/api` proxy), `docker-compose.yml`, GitHub Actions CI (lint, unit, Playwright e2e with moto S3,
   Docker smoke test), AI cost guard (per-client + daily limits, 429 + Retry-After),
   `infra/iam-policy.json`, `scripts/smoke_test.py` for real-AWS latency checks (NFR-01),
-  `docs/DEPLOYMENT.md`.
+  `docs/DEPLOYMENT.md`, and a manual GitHub Actions ECS build/push/deploy workflow.
 - Result: 91 backend tests (98 %), 31 frontend unit tests, 8 Playwright e2e tests; images built
-  and the stack smoke-tested locally. NFR-01 (latency) can only be measured once AWS is set up.
+  and the stack smoke-tested locally. A restricted ECS deployment is live in `eu-north-1`.
+  UI/API routes and document ingestion were verified, but the live Bedrock test returned no
+  citations and a refusal, so grounded RAG is not yet validated. See `docs/DEPLOYMENT.md`.
 
 ## Definition of Done (every phase)
 - Tests pass and new code has tests.

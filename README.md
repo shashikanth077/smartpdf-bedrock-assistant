@@ -55,7 +55,23 @@ The project is built in phases, each on its own `feature/phase-<n>-*` branch wit
 
 Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)
 
-> **Next step:** connect a real AWS account (see [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md)). Everything is built and tested with AWS mocked; the Bedrock integration has not been run against a live account yet.
+> **Live deployment:** a restricted ECS Fargate deployment is running in `eu-north-1`
+> (access limited to one allow-listed IPv4 address, HTTP only). Delivery is automated with
+> GitHub Actions through OIDC, with no stored AWS keys. See the
+> [AWS deployment diagram](docs/diagrams/aws-deployment.html) and
+> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the current record and access limits.
+>
+> **Verified on the live Knowledge Base:** the AWS verify workflow passes 4 of 4 checks, and the
+> per-document retrieval filter returns only the selected document's chunks.
+>
+> **Known caveats:**
+> - Page citations are chunk-level. The default parser returns multi-page chunks tagged page 1,
+>   so the cited page can be wrong for multi-page chunks.
+> - A document can show `READY` shortly before its own content is searchable.
+> - The last check on the deployed task returned a refusal with no citations, so grounded
+>   answers there still need re-verifying.
+> - The live Knowledge Base uses OpenSearch Serverless, not S3 Vectors (see
+>   [cost choices](#-built-for-an-aws-free-plan-budget)).
 
 ## 🏗️ Architecture
 
@@ -68,7 +84,7 @@ flowchart LR
     API -- StartIngestionJob --> KB[Bedrock<br/>Knowledge Base]
     KB -- read PDF --> S3
     KB -- embed chunks --> EMB[Titan Text<br/>Embeddings v2]
-    KB -- write vectors --> VS[(S3 Vectors)]
+    KB -- write vectors --> VS[(Vector store)]
     API -- question --> RAG[RetrieveAndGenerate]
     RAG -- search filtered to this PDF --> VS
     RAG -- prompt + context --> FM[Amazon Nova Lite]
@@ -86,7 +102,7 @@ flowchart LR
 
 | Choice | Reason |
 |---|---|
-| **S3 Vectors** as the vector store | Pay-per-use; the default OpenSearch Serverless has a large always-on minimum |
+| **S3 Vectors** as the vector store (recommended) | Pay-per-use; the default OpenSearch Serverless has a large always-on minimum. **The live Knowledge Base currently uses OpenSearch Serverless**, so review its cost against your credits or switch to S3 Vectors |
 | **Titan Text Embeddings v2** | Low-cost embeddings |
 | **Amazon Nova Lite** for answers | Low-cost model, configurable (`BEDROCK_MODEL_ARN`) |
 | **SQLite** for metadata | No database service to pay for |
@@ -111,9 +127,9 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 |---|---|
 | [![Phase 4](docs/images/phase-4-frontend.png)](docs/diagrams/phase-4-frontend.html) | [![Phase 5](docs/images/phase-5-study-tools.png)](docs/diagrams/phase-5-study-tools.html) |
 
-| Phase 6 – Hardening & deployment |
-|---|
-| [![Phase 6](docs/images/phase-6-hardening-deploy.png)](docs/diagrams/phase-6-hardening-deploy.html) |
+| Phase 6 – Hardening & deployment | AWS deployment (ECS, CI/CD, identity) |
+|---|---|
+| [![Phase 6](docs/images/phase-6-hardening-deploy.png)](docs/diagrams/phase-6-hardening-deploy.html) | [![AWS deployment](docs/images/aws-deployment.png)](docs/diagrams/aws-deployment.html) |
 
 ## 🧰 Tech stack
 
@@ -182,7 +198,18 @@ Each phase ships with an interactive HTML diagram: click a component for its fil
 - **AI cost guard**: per-client and daily limits on questions and study tools, `429` with `Retry-After`
 - **GitHub Actions CI**: backend, frontend, Playwright end-to-end (desktop + mobile, S3 mocked) and Docker smoke-test jobs
 - Least-privilege [`infra/iam-policy.json`](infra/iam-policy.json), [`scripts/smoke_test.py`](scripts/smoke_test.py) for a real-AWS latency check, and a [deployment guide](docs/DEPLOYMENT.md)
+- Restricted ECS Fargate deployment and manual GitHub Actions image-build/deploy workflow; live status and RAG verification caveat are documented in the deployment guide
 - 91 backend tests (98% coverage) + 31 frontend tests + 8 end-to-end tests
+
+**AWS deployment & CI/CD** ([diagram](docs/diagrams/aws-deployment.html), [guide](docs/GITHUB_ACTIONS_AWS.md))
+- **ECS Fargate** in `eu-north-1`: one task runs nginx (React build) and FastAPI, with SQLite on encrypted EFS, images in ECR and logs in CloudWatch
+- **No stored AWS keys**: GitHub Actions authenticates through OIDC. The trust policies accept both GitHub subject formats and only tokens from the `aws` GitHub Environment
+- Two separate roles: a **read-only verify role** and a **deploy role** (ECR push + ECS update only). The runtime task role holds the S3 and Bedrock permissions
+- **`aws-verify.yml`**: fails fast on missing variables, then runs [`aws_smoke_check.py`](backend/scripts/aws_smoke_check.py): STS identity, S3 bucket, Knowledge Base `ACTIVE`, model exists
+- **`deploy-ecs.yml`**: manual workflow that builds and pushes both images tagged with the commit SHA, registers the task definition and updates the service
+- CloudFormation: [`infra/ecs-deployment-foundation.yaml`](infra/ecs-deployment-foundation.yaml) (EFS, security groups, roles, repositories, logs) and [`infra/github-oidc/github-oidc-role.yaml`](infra/github-oidc/github-oidc-role.yaml) (verify role)
+- [`infra/bootstrap-aws.sh`](infra/bootstrap-aws.sh): one script that creates the bucket, deploys the verify role and sets the GitHub variables
+- Not built yet: load balancer and HTTPS. The task's public IP changes when ECS replaces it
 
 ## 📁 Project structure
 
@@ -212,14 +239,20 @@ smartpdf-bedrock-assistant/
 ├── docs/
 │   ├── REQUIREMENTS.md        # end-to-end requirements
 │   ├── AWS_SETUP.md           # free-tier friendly AWS guide
-│   ├── DEPLOYMENT.md          # Docker / EC2 deployment and operations
+│   ├── DEPLOYMENT.md          # Docker / EC2 / ECS deployment and operations
+│   ├── GITHUB_ACTIONS_AWS.md  # GitHub Actions ↔ AWS (OIDC roles and workflows)
 │   ├── PLAN.md                # phased delivery plan
-│   ├── diagrams/              # interactive HTML diagram per phase
+│   ├── diagrams/              # interactive HTML diagrams (per phase + aws-deployment)
 │   └── images/                # diagram screenshots
-├── infra/iam-policy.json      # least-privilege IAM policy
+├── infra/
+│   ├── iam-policy.json        # least-privilege IAM policy
+│   ├── ecs-deployment-foundation.yaml  # EFS, security groups, roles, ECR, logs
+│   ├── ecs/task-definition.json        # two-container Fargate task template
+│   ├── github-oidc/           # OIDC verify role (CloudFormation)
+│   └── bootstrap-aws.sh       # bucket + role + GitHub variables
 ├── scripts/                   # e2e.sh, smoke_test.py
 ├── docker-compose.yml
-├── .github/workflows/ci.yml   # CI pipeline
+├── .github/workflows/         # ci.yml, aws-verify.yml, deploy-ecs.yml
 ├── .claude/                   # Claude Code skills and agents
 └── CLAUDE.md                  # project guide for AI-assisted development
 ```
@@ -233,7 +266,7 @@ cp backend/.env.example backend/.env   # optional: add your AWS ids (docs/AWS_SE
 docker compose up --build
 ```
 
-Open http://localhost:8080. Without AWS configured you can upload and manage PDFs, and a banner explains that questions unlock once Bedrock is set up. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for EC2 deployment and operations.
+Open http://localhost:8080. Without AWS configured you can upload and manage PDFs, and a banner explains that questions unlock once Bedrock is set up. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Docker, EC2, and ECS deployment and operations.
 
 ### Local development
 
@@ -298,7 +331,11 @@ python scripts/smoke_test.py --pdf path/to/notes.pdf --cleanup
 
 Follow [`docs/AWS_SETUP.md`](docs/AWS_SETUP.md): budget alert, S3 bucket, Bedrock models, Knowledge Base with S3 Vectors, a least-privilege IAM policy and clean-up steps. AWS credentials are never stored in the repository; the app uses the standard AWS credential chain.
 
-> The AWS guide is written for a free-plan account but has not been run against a live account yet.
+> The AWS setup guide includes generic examples for a new account; the restricted live ECS
+> environment is in `eu-north-1`. Check [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) before
+> reusing example region or resource values.
+
+To wire GitHub Actions to AWS (OIDC roles, the `aws` environment variables, the verify and deploy workflows), follow [`docs/GITHUB_ACTIONS_AWS.md`](docs/GITHUB_ACTIONS_AWS.md). Run **AWS verify** from the Actions tab and expect four `PASS` lines.
 
 ## 🛡️ Security & cost protections
 
