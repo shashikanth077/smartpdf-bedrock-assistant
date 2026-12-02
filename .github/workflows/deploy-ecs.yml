@@ -1,0 +1,161 @@
+name: Deploy to ECS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: smartpdf-ecs-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, push, and deploy
+    runs-on: ubuntu-latest
+    environment: aws
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      STACK_NAME: smartpdf-ecs-foundation
+      ECS_SERVICE: smartpdf
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        run: |
+          missing=""
+          for v in AWS_REGION DEPLOY_ROLE_ARN; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Missing deployment variables::Set these in Settings > Environments > aws > Variables:$missing"
+            exit 1
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: smartpdf-deploy-${{ github.run_id }}
+
+      - name: Read deployment outputs
+        id: outputs
+        shell: bash
+        run: |
+          outputs="$(aws cloudformation describe-stacks \
+            --stack-name "$STACK_NAME" \
+            --query 'Stacks[0].Outputs' --output json)"
+          output() { jq -r --arg key "$1" '.[] | select(.OutputKey == $key) | .OutputValue' <<<"$outputs"; }
+          echo "backend_repo=$(output BackendRepositoryUri)" >> "$GITHUB_OUTPUT"
+          echo "frontend_repo=$(output FrontendRepositoryUri)" >> "$GITHUB_OUTPUT"
+          echo "task_role=$(output TaskRoleArn)" >> "$GITHUB_OUTPUT"
+          echo "execution_role=$(output ExecutionRoleArn)" >> "$GITHUB_OUTPUT"
+          echo "efs_id=$(output FileSystemId)" >> "$GITHUB_OUTPUT"
+          echo "efs_ap=$(output AccessPointId)" >> "$GITHUB_OUTPUT"
+          echo "security_group=$(output TaskSecurityGroupId)" >> "$GITHUB_OUTPUT"
+          echo "subnet=$(output SubnetId)" >> "$GITHUB_OUTPUT"
+          echo "cluster=$(output EcsClusterName)" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(output BucketName)" >> "$GITHUB_OUTPUT"
+          echo "kb_id=$(output KnowledgeBaseId)" >> "$GITHUB_OUTPUT"
+          echo "data_source_id=$(output DataSourceId)" >> "$GITHUB_OUTPUT"
+          echo "model_arn=$(output ModelArn)" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push both images
+        env:
+          BACKEND_REPO: ${{ steps.outputs.outputs.backend_repo }}
+          FRONTEND_REPO: ${{ steps.outputs.outputs.frontend_repo }}
+        run: |
+          docker build --tag "$BACKEND_REPO:${GITHUB_SHA}" backend
+          docker push "$BACKEND_REPO:${GITHUB_SHA}"
+          docker build --tag "$FRONTEND_REPO:${GITHUB_SHA}" frontend
+          docker push "$FRONTEND_REPO:${GITHUB_SHA}"
+
+      - name: Register task definition
+        id: task
+        env:
+          BACKEND_IMAGE: ${{ steps.outputs.outputs.backend_repo }}:${{ github.sha }}
+          FRONTEND_IMAGE: ${{ steps.outputs.outputs.frontend_repo }}:${{ github.sha }}
+          TASK_ROLE: ${{ steps.outputs.outputs.task_role }}
+          EXECUTION_ROLE: ${{ steps.outputs.outputs.execution_role }}
+          EFS_ID: ${{ steps.outputs.outputs.efs_id }}
+          EFS_ACCESS_POINT: ${{ steps.outputs.outputs.efs_ap }}
+          S3_BUCKET: ${{ steps.outputs.outputs.bucket }}
+          BEDROCK_KB_ID: ${{ steps.outputs.outputs.kb_id }}
+          BEDROCK_DATA_SOURCE_ID: ${{ steps.outputs.outputs.data_source_id }}
+          BEDROCK_MODEL_ARN: ${{ steps.outputs.outputs.model_arn }}
+        run: |
+          jq \
+            --arg backend "$BACKEND_IMAGE" \
+            --arg frontend "$FRONTEND_IMAGE" \
+            --arg task_role "$TASK_ROLE" \
+            --arg execution_role "$EXECUTION_ROLE" \
+            --arg efs_id "$EFS_ID" \
+            --arg access_point "$EFS_ACCESS_POINT" \
+            --arg region "$AWS_REGION" \
+            --arg bucket "$S3_BUCKET" \
+            --arg kb_id "$BEDROCK_KB_ID" \
+            --arg data_source_id "$BEDROCK_DATA_SOURCE_ID" \
+            --arg model_arn "$BEDROCK_MODEL_ARN" \
+            '
+              .taskRoleArn = $task_role
+              | .executionRoleArn = $execution_role
+              | .volumes[0].efsVolumeConfiguration.fileSystemId = $efs_id
+              | .volumes[0].efsVolumeConfiguration.authorizationConfig.accessPointId = $access_point
+              | (.containerDefinitions[] | select(.name == "backend").image) = $backend
+              | (.containerDefinitions[] | select(.name == "frontend").image) = $frontend
+              | (.containerDefinitions[] | select(.name == "backend").environment) |= map(
+                  if .name == "AWS_REGION" then .value = $region
+                  elif .name == "S3_BUCKET" then .value = $bucket
+                  elif .name == "BEDROCK_KB_ID" then .value = $kb_id
+                  elif .name == "BEDROCK_DATA_SOURCE_ID" then .value = $data_source_id
+                  elif .name == "BEDROCK_MODEL_ARN" then .value = $model_arn
+                  else . end
+                )
+              | (.containerDefinitions[].logConfiguration.options["awslogs-region"]) = $region
+            ' infra/ecs/task-definition.json > "$RUNNER_TEMP/task-definition.json"
+          task_arn="$(aws ecs register-task-definition \
+            --cli-input-json "file://$RUNNER_TEMP/task-definition.json" \
+            --query 'taskDefinition.taskDefinitionArn' --output text)"
+          echo "task_arn=$task_arn" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update Fargate service
+        env:
+          CLUSTER: ${{ steps.outputs.outputs.cluster }}
+          SECURITY_GROUP: ${{ steps.outputs.outputs.security_group }}
+          SUBNET: ${{ steps.outputs.outputs.subnet }}
+          TASK_ARN: ${{ steps.task.outputs.task_arn }}
+        run: |
+          status="$(aws ecs describe-services \
+            --cluster "$CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].status' --output text 2>/dev/null || true)"
+          if [ "$status" = "ACTIVE" ]; then
+            aws ecs update-service \
+              --cluster "$CLUSTER" --service "$ECS_SERVICE" \
+              --task-definition "$TASK_ARN" --desired-count 1 \
+              --deployment-configuration maximumPercent=100,minimumHealthyPercent=0,deploymentCircuitBreaker='{enable=true,rollback=true}'
+          else
+            aws ecs create-service \
+              --cluster "$CLUSTER" --service-name "$ECS_SERVICE" \
+              --task-definition "$TASK_ARN" --desired-count 1 --launch-type FARGATE \
+              --deployment-configuration maximumPercent=100,minimumHealthyPercent=0,deploymentCircuitBreaker='{enable=true,rollback=true}' \
+              --network-configuration "awsvpcConfiguration={subnets=[$SUBNET],securityGroups=[$SECURITY_GROUP],assignPublicIp=ENABLED}"
+          fi
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$ECS_SERVICE"
+
+      - name: Report restricted application URL
+        env:
+          CLUSTER: ${{ steps.outputs.outputs.cluster }}
+        run: |
+          task_arn="$(aws ecs list-tasks --cluster "$CLUSTER" --service-name "$ECS_SERVICE" \
+            --desired-status RUNNING --query 'taskArns[0]' --output text)"
+          eni_id="$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$task_arn" \
+            --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value | [0]" --output text)"
+          public_ip="$(aws ec2 describe-network-interfaces --network-interface-ids "$eni_id" \
+            --query 'NetworkInterfaces[0].Association.PublicIp' --output text)"
+          echo "App endpoint: http://$public_ip/ (ingress is IP-restricted)" | tee -a "$GITHUB_STEP_SUMMARY"

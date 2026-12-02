@@ -56,6 +56,36 @@ python scripts/smoke_test.py --pdf path/to/notes.pdf --base-url http://localhost
    Application Load Balancer with an ACM certificate, which is not free) or reach it through an
    SSH tunnel: `ssh -L 8080:localhost:8080 ec2-user@<instance>`.
 
+## Option C – restricted Amazon ECS Fargate deployment
+
+The repository includes an ECS deployment workflow for the existing `smartpdf-cluster`.
+It builds the backend and frontend images on GitHub Actions, pushes them to ECR, and runs both
+containers in one Fargate task. SQLite data is stored on encrypted EFS. The task receives a
+public IPv4 address, but its security group permits HTTP only from the CIDR you configure.
+There is no load balancer, so the task's URL can change when ECS replaces it. This is intended
+for restricted personal testing, not public production; it does not provide TLS.
+
+The foundation stack creates the frontend ECR repository, task and GitHub deploy roles, log
+groups, EFS storage, and the task security group. It reuses the existing backend repository,
+ECS cluster, VPC, and subnet:
+
+```bash
+aws cloudformation deploy \
+  --stack-name smartpdf-ecs-foundation \
+  --template-file infra/ecs-deployment-foundation.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    VpcId=<VPC_ID> SubnetId=<PUBLIC_SUBNET_ID> AllowedIpv4Cidr=<YOUR_IP>/32 \
+    BucketName=<S3_BUCKET> KnowledgeBaseId=<BEDROCK_KB_ID> \
+    DataSourceId=<BEDROCK_DATA_SOURCE_ID> \
+    ModelArn=arn:aws:bedrock:<REGION>::foundation-model/amazon.nova-lite-v1:0
+```
+
+In the GitHub `aws` environment, add `AWS_DEPLOY_ROLE_ARN` using the stack's `DeployRoleArn`
+output. Keep `AWS_ROLE_ARN` set to the separate read-only verification role. Then run
+**Actions → Deploy to ECS → Run workflow**. The workflow summary reports the current
+IP-restricted URL. Fargate, EFS, and the task's public IPv4 address incur AWS charges.
+
 ## Built-in protections
 
 | Protection | Default | Setting |
@@ -81,6 +111,7 @@ Limits are per backend process. Requests over a limit get `429 RATE_LIMITED` wit
 | Update | `git pull && docker compose up -d --build` |
 | Backup metadata | `docker compose cp backend:/app/data/smartpdf.db ./smartpdf-backup.db` |
 | Stop | `docker compose down` (add `-v` to delete the SQLite volume) |
+| ECS backend logs | `aws logs tail /ecs/smartpdf/backend --follow` |
 
 ## Continuous integration
 
