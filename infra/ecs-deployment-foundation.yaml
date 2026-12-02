@@ -255,6 +255,11 @@ Resources:
                   - ecs:RegisterTaskDefinition
                   - ecs:UpdateService
                 Resource: "*"
+              - Sid: ReadFoundationStackOutputs
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/smartpdf-ecs-foundation/*
               - Sid: PassOnlySmartPdfTaskRoles
                 Effect: Allow
                 Action:
