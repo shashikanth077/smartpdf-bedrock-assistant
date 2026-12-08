@@ -28,8 +28,8 @@ Verified 2026-12-02 in `eu-north-1`:
 - Storage/AI: S3 bucket `smartpdf-docs-35979225`, Knowledge Base `UUNSQLE4J8`,
   data source `CHHIRFLZKK`, model `amazon.nova-lite-v1:0`.
 - Encrypted EFS `fs-03969aa195d1d87ae` is mounted at `/app/data` for SQLite metadata.
-- The task security group permits HTTP only from `158.129.205.242/32` as observed on that date.
-  The task public IP is ephemeral; see [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md) for how
+- The task security group permits HTTP only from one trusted IPv4 `/32`, set by the
+  `AllowedIpv4Cidr` stack parameter (updated 2026-12-05). The task public IP is ephemeral; see [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md) for how
   to find the current URL and update the allowlist safely.
 
 The frontend nginx container proxies `/api/` to `http://127.0.0.1:8000` in the backend
@@ -38,7 +38,7 @@ for S3 and Bedrock calls; the GitHub deployment role only builds/pushes images, 
 task definition, and updates the service. Never grant the deployment role the application's
 S3 or Bedrock runtime permissions.
 
-The live UI, health routes, API actions, upload, and Knowledge Base ingestion were exercised.
-The Bedrock requests completed without AWS API errors, but the test responses had zero
-citations and returned a refusal. See the deployment guide before treating grounded RAG as
-validated.
+The live UI, health routes, API actions, upload, Knowledge Base ingestion and a grounded answer
+with a citation were verified end to end on 2026-12-05. A question asked within about 50 seconds
+of `READY` is refused because new vectors are not yet searchable, and page citations are
+chunk-level. See the deployment guide for details.

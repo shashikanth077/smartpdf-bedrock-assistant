@@ -127,10 +127,10 @@ footer a{color:var(--accent)}
       <div>
         <span class="ok">Confirmed in the account (eu-north-1)</span>
         <ul>
-          <li>ECS cluster <code>smartpdf-cluster</code>, service <code>smartpdf</code>: ACTIVE, 1 of 1 task, deployment COMPLETED.</li>
-          <li>Backend image present in ECR, tagged with a commit SHA.</li>
-          <li>Knowledge Base <code>UUNSQLE4J8</code> ACTIVE; data source on the SmartPDF bucket, prefix <code>documents/</code>.</li>
-          <li>AWS verify workflow passes 4 of 4 checks through OIDC.</li>
+          <li>ECS service <code>smartpdf</code>: ACTIVE, 1 of 1 task running since the 2026-12-02 deployment; backend and frontend containers HEALTHY.</li>
+          <li>Deploy to ECS run succeeded and AWS verify passes 4 of 4 checks, both through OIDC with no stored keys.</li>
+          <li><b>End to end on the deployed app (2026-12-05):</b> upload, index, then a grounded answer ("BLUE-42") with a citation for a test PDF. The test document was deleted afterwards.</li>
+          <li>UI, <code>/healthz</code>, API health and readiness return 200 from the allow-listed address.</li>
           <li>Per-document retrieval filter returns only that document's chunks.</li>
         </ul>
       </div>
@@ -138,10 +138,9 @@ footer a{color:var(--accent)}
         <span class="warn">Open items</span>
         <ul>
           <li><b>Vector store cost:</b> the Knowledge Base uses OpenSearch Serverless, not S3 Vectors as <code>docs/AWS_SETUP.md</code> planned. It has an always-on minimum charge, so check it against the free-plan credits.</li>
-          <li><b>Page numbers:</b> citations are chunk-level. A multi-page chunk is tagged page 1, so the cited page can be wrong.</li>
-          <li><b>READY timing:</b> a document can show READY before its own content is searchable.</li>
-          <li><b>Access:</b> HTTP only, one allow-listed address, and a public IP that changes when the task is replaced. No load balancer or TLS.</li>
-          <li><b>Last deployed-task check</b> (see <code>docs/DEPLOYMENT.md</code>) returned a refusal with zero citations; a grounded answer on the deployed task is still to be re-verified.</li>
+          <li><b>Search lag after READY:</b> a document shows READY about 6 s after upload, but its vectors become searchable about 50 s later. A question in between gets "Sorry, I am unable to assist" with no citations. A fix would make the app hold READY until a probe query returns results.</li>
+          <li><b>Page numbers:</b> citations are chunk-level. In the deployed test the answer on page 2 was cited as page 1.</li>
+          <li><b>Access:</b> HTTP only and one allow-listed address, which needed updating on 2026-12-05 when the network address changed. See the Access &amp; troubleshooting tab. The task's public IP also changes if ECS replaces it. No load balancer or TLS.</li>
         </ul>
       </div>
       <div>
@@ -195,9 +194,9 @@ const DIAGRAM = {
         {id:"s3", x:1000, y:170, w:210, h:64, label:"S3 bucket", sub:"smartpdf-docs-35979225", group:"aws", phaseOf:2,
           d:"Stores uploaded PDFs under documents/{id}/. Public access blocked, AES-256 encryption. It is also the Knowledge Base data source (prefix documents/).", files:["backend/app/clients/s3_client.py"], reqs:["FR-01"]},
         {id:"kb", x:1000, y:300, w:210, h:64, label:"Knowledge Base", sub:"ID UUNSQLE4J8", group:"ai", phaseOf:2,
-          d:"Bedrock Knowledge Base UUNSQLE4J8 with Titan Text Embeddings v2. The SmartPDF data source is CHHIRFLZKK, limited to documents/ in the SmartPDF bucket. Known behaviours: the default parser returns whole multi-page chunks tagged page 1, so page citations are chunk-level; and a document can show READY (from a sync job) a little before its own content is searchable.", files:["backend/app/clients/bedrock_kb_client.py","backend/app/services/ingestion_service.py"], reqs:["FR-02","FR-04"]},
+          d:"Bedrock Knowledge Base UUNSQLE4J8 with Titan Text Embeddings v2. The SmartPDF data source is CHHIRFLZKK, limited to documents/ in the SmartPDF bucket. Known behaviours: the default parser returns whole multi-page chunks tagged page 1, so page citations are chunk-level; and new vectors take about a minute to become searchable after the document shows READY (measured on the deployed app: READY after 6 s, searchable about 50 s later), so a question asked in that window gets a refusal with no citations.", files:["backend/app/clients/bedrock_kb_client.py","backend/app/services/ingestion_service.py"], reqs:["FR-02","FR-04"]},
         {id:"oss", x:1000, y:430, w:210, h:64, label:"OpenSearch Serverless", sub:"vector store · always-on cost", group:"ai", phaseOf:2,
-          d:"The Knowledge Base uses an OpenSearch Serverless collection (bedrock-knowledge-base-cxlofc). This contradicts the cost plan in docs/AWS_SETUP.md, which chose S3 Vectors because OpenSearch Serverless has a large always-on minimum charge. Review this against the free-plan credits and consider moving to S3 Vectors.", files:["docs/AWS_SETUP.md"]},
+          d:"The Knowledge Base uses an OpenSearch Serverless collection (bedrock-knowledge-base-cxlofc). This contradicts the cost plan in docs/AWS_SETUP.md, which chose S3 Vectors because OpenSearch Serverless has a large always-on minimum charge. Review this against the free-plan credits and consider moving to S3 Vectors. It also indexes near-real-time: new vectors were searchable about 50 seconds after the ingestion job completed.", files:["docs/AWS_SETUP.md"]},
         {id:"models", x:1000, y:560, w:210, h:64, label:"Bedrock models", sub:"Titan Embeddings v2 · Nova Lite", group:"ai", phaseOf:2,
           d:"Titan Text Embeddings v2 turns chunks into vectors; Amazon Nova Lite generates the answer. Cost knobs: RAG_NUMBER_OF_RESULTS, RAG_MAX_TOKENS, RAG_TEMPERATURE.", files:["backend/app/core/config.py"], reqs:["FR-03"]},
         {id:"budget", x:20, y:430, w:160, h:64, label:"Budget alert", sub:"SmartPDF-5USD", group:"data", phaseOf:6,
@@ -233,7 +232,7 @@ const DIAGRAM = {
           {t:"The backend validates it (type, magic bytes, size) and stores it in S3 under documents/.", n:["api","s3"], e:["a6"]},
           {t:"It starts a Knowledge Base ingestion job for the data source.", n:["api","kb"], e:["a7"]},
           {t:"The Knowledge Base reads the PDF from S3 and writes embeddings to OpenSearch Serverless.", n:["kb","s3","oss"], e:["a8","a9"]},
-          {t:"Document metadata is saved to SQLite on EFS; status moves from INDEXING to READY.", n:["api","efs"], e:["a4"]}
+          {t:"Document metadata is saved to SQLite on EFS; status moves from INDEXING to READY (about 6 s in testing). Search only works about 50 s later, so early questions are refused.", n:["api","efs"], e:["a4"]}
         ],
         "Image start-up": [
           {t:"ECS pulls the backend and frontend images from ECR using the execution role.", n:["ecr","ecs"], e:["a11"]},
@@ -300,6 +299,45 @@ const DIAGRAM = {
       }
     },
     {
+      id: "ops", label: "Access & troubleshooting", type: "graph",
+      desc: "The app URL times out although the service is RUNNING. The usual cause is the one-address allow-list no longer matching your public IP. Step through the checks.",
+      width: 1240, height: 520,
+      nodes: [
+        {id:"symptom", x:20, y:220, w:200, h:64, label:"URL times out", sub:"no response, service RUNNING", group:"client",
+          d:"The browser hangs or curl returns nothing, while ECS shows the service ACTIVE with 1 of 1 tasks. The app is usually fine: the security group silently drops traffic from any other address, which looks exactly like a timeout."},
+        {id:"task", x:270, y:90, w:210, h:64, label:"1 · Task healthy?", sub:"ecs describe-tasks", group:"aws", phaseOf:6,
+          d:"Confirm the task is RUNNING and both containers (backend, frontend) are HEALTHY. Command: aws ecs describe-tasks --cluster smartpdf-cluster --tasks <task-arn> --region eu-north-1. If unhealthy, read the logs: aws logs tail /ecs/smartpdf/backend --follow --region eu-north-1. The task keeps its public IP until ECS replaces it; read it from the task's network interface (steps in docs/DEPLOYMENT.md).", files:["docs/DEPLOYMENT.md"]},
+        {id:"sg", x:540, y:90, w:210, h:64, label:"2 · Allow-list", sub:"security group ingress", group:"data", phaseOf:6,
+          d:"Read the task security group's ingress rule: aws ec2 describe-security-groups --group-ids <sg-id> --region eu-north-1. Expect one rule, TCP 80, from a single /32. It is set by the AllowedIpv4Cidr parameter of the smartpdf-ecs-foundation stack.", files:["infra/ecs-deployment-foundation.yaml"], reqs:["NFR-03"]},
+        {id:"mine", x:540, y:340, w:210, h:64, label:"3 · Your public IP", sub:"checkip.amazonaws.com", group:"client",
+          d:"Find the public address you reach AWS from: curl https://checkip.amazonaws.com. Home and office networks change address without notice, and some VPNs or proxies use a different one from your browser."},
+        {id:"cmp", x:810, y:215, w:200, h:64, label:"4 · Do they differ?", sub:"allow-list vs your IP", group:"ai", phaseOf:6,
+          d:"If the two addresses differ, even by a single address, requests are dropped. This happened on 2026-12-05: the allow-list held the old address and the machine had moved by one, so the healthy app looked down."},
+        {id:"fix", x:1020, y:90, w:200, h:64, label:"5 · Update the stack", sub:"change set → execute", group:"data", phaseOf:6,
+          d:"Change only AllowedIpv4Cidr on smartpdf-ecs-foundation using a change set: deploy with --no-execute-changeset, confirm only TaskSecurityGroup is modified with Replacement False, then aws cloudformation execute-change-set. Do not edit the security group by hand (the stack would drift) and never open it to 0.0.0.0/0, because the app has no login.", files:["docs/DEPLOYMENT.md","infra/ecs-deployment-foundation.yaml"], reqs:["NFR-03"]},
+        {id:"ok", x:1020, y:340, w:200, h:64, label:"✔ App reachable", sub:"/healthz → 200", group:"api",
+          d:"Re-test: /, /healthz, /api/v1/health and /api/v1/health/ready should all return 200. On 2026-12-05 they did, from the updated address."}
+      ],
+      edges: [
+        {id:"o1", from:"symptom", to:"task", label:"check"},
+        {id:"o2", from:"task", to:"sg", label:"healthy"},
+        {id:"o3", from:"sg", to:"cmp", label:"allowed /32"},
+        {id:"o4", from:"mine", to:"cmp", label:"my IP"},
+        {id:"o5", from:"cmp", to:"fix", label:"differ"},
+        {id:"o6", from:"fix", to:"ok", label:"re-test"}
+      ],
+      flows: {
+        "Troubleshoot a timeout": [
+          {t:"The URL times out but the service is RUNNING. Start by checking the task.", n:["symptom","task"], e:["o1"]},
+          {t:"Both containers are HEALTHY, so the app is up. Next, look at who the security group allows.", n:["task","sg"], e:["o2"]},
+          {t:"Find the public address you are connecting from.", n:["mine"], e:[]},
+          {t:"Compare the two. A mismatch, even by one address, silently drops traffic.", n:["sg","mine","cmp"], e:["o3","o4"]},
+          {t:"Update AllowedIpv4Cidr through a reviewed change set that touches only the security group.", n:["cmp","fix"], e:["o5"]},
+          {t:"Re-test the health endpoints; they return 200.", n:["fix","ok"], e:["o6"]}
+        ]
+      }
+    },
+    {
       id: "seq-upload", label: "Upload & index", type: "sequence",
       desc: "What happens when a PDF is uploaded, from the browser to a searchable document.",
       parts: ["Browser","nginx","FastAPI","S3","Knowledge Base","OpenSearch"],
@@ -312,7 +350,8 @@ const DIAGRAM = {
         {f:4,t:3,l:"read PDF (service role)"},
         {f:4,t:5,l:"embed with Titan v2, store vectors"},
         {f:2,t:4,l:"GetIngestionJob (status poll)"},
-        {f:4,t:2,l:"COMPLETE → document READY"}
+        {f:4,t:2,l:"COMPLETE → document READY (~6 s)"},
+        {f:5,t:4,l:"vectors become searchable (~50 s later)"}
       ]
     },
     {

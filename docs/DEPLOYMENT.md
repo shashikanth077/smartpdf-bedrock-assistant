@@ -101,7 +101,7 @@ IP-restricted URL. Fargate, EFS, and the task's public IPv4 address incur AWS ch
 | Generation model | `amazon.nova-lite-v1:0` |
 | Runtime task role | `smartpdf-ecs-task` |
 | EFS database storage | `fs-03969aa195d1d87ae`, mounted at `/app/data` |
-| Allowed HTTP source | `158.129.205.242/32` |
+| Allowed HTTP source | One trusted IPv4 `/32`, set by the stack parameter `AllowedIpv4Cidr` (updated 2026-12-05) |
 | Last observed task URL | `http://13.53.170.32/` |
 | Deployed image tag | `220828786d7caad604b1d5d9c8dc315baf289016` |
 | Successful deployment run | [GitHub Actions run 46931050701](https://github.com/shashikanth077/smartpdf-bedrock-assistant/actions/runs/46931050701) |
@@ -157,12 +157,22 @@ test document explicitly using the API before retrying. The script's successful 
 confirms successful HTTP responses; inspect the answer and citation count before calling RAG
 verified.
 
-**Last verification result:** the UI, `/healthz`, API health/readiness, and actions endpoint
-returned HTTP 200. A test PDF indexed successfully in 11 seconds, and chat/action requests
-reached Bedrock without AWS API errors. However, both generated responses were
-“Sorry, I am unable to assist with this request” with zero citations. Treat the deployed
-network and AWS integration as verified, but do not treat grounded answer generation as
-successfully validated until a real PDF produces an answer with citations.
+**Last verification result (2026-12-05):** the UI, `/healthz`, API health/readiness, and actions
+endpoint returned HTTP 200 from the allow-listed address. A test PDF showed `READY` after about
+6 seconds, but its vectors became searchable only about 50 seconds later (OpenSearch Serverless
+indexing lag). A question asked in that window returned “Sorry, I am unable to assist with this
+request” with zero citations, which is what the earlier smoke test saw. Once searchable, the
+same question returned a correct grounded answer with a citation. The cited page was 1 for text
+on page 2, because the default parser returns multi-page chunks tagged page 1. The test
+document was deleted afterwards.
+
+So `scripts/smoke_test.py` can report a false failure if it asks immediately after `READY`; wait
+about a minute, or retry the question, before judging the result.
+
+**If the URL times out while the service is healthy:** the allow-listed address probably no
+longer matches your public IP (check with `curl https://checkip.amazonaws.com` and compare it with
+the task security group's ingress rule). Update `AllowedIpv4Cidr` using the reviewed change-set
+procedure below.
 
 ### Changing the allowed source network
 

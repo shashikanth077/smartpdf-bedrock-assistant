@@ -61,15 +61,19 @@ Full plan: [`docs/PLAN.md`](docs/PLAN.md) · Requirements: [`docs/REQUIREMENTS.m
 > [AWS deployment diagram](docs/diagrams/aws-deployment.html) and
 > [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the current record and access limits.
 >
-> **Verified on the live Knowledge Base:** the AWS verify workflow passes 4 of 4 checks, and the
-> per-document retrieval filter returns only the selected document's chunks.
+> **Verified on the deployed app (2026-12-05):** upload, indexing and a grounded answer with a
+> citation work end to end; the AWS verify workflow passes 4 of 4 checks; and the per-document
+> retrieval filter returns only the selected document's chunks.
 >
 > **Known caveats:**
 > - Page citations are chunk-level. The default parser returns multi-page chunks tagged page 1,
 >   so the cited page can be wrong for multi-page chunks.
-> - A document can show `READY` shortly before its own content is searchable.
-> - The last check on the deployed task returned a refusal with no citations, so grounded
->   answers there still need re-verifying.
+> - A document shows `READY` about 6 s after upload, but its vectors become searchable about
+>   50 s later (OpenSearch Serverless indexing lag). A question asked in that window gets a
+>   refusal with no citations; after it, answers are grounded.
+> - If the app URL times out while the service is healthy, your network address probably no
+>   longer matches the one-address allow-list. See the troubleshooting tab of the
+>   [AWS deployment diagram](docs/diagrams/aws-deployment.html).
 > - The live Knowledge Base uses OpenSearch Serverless, not S3 Vectors (see
 >   [cost choices](#-built-for-an-aws-free-plan-budget)).
 

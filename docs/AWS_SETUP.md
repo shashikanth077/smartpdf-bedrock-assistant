@@ -12,10 +12,10 @@ without any AWS account (documents just stay `UPLOADED`).
 > Base, data source, model, and app in one region; do not mix these example values with the
 > deployed `eu-north-1` resources.
 
-**Live deployment note (2026-12-02):** S3 upload and Knowledge Base ingestion were exercised
-through ECS. Bedrock chat/action calls reached the service but returned a refusal with no
-citations, so a grounded answer has not yet been verified. See the deployment guide's
-verification record for exact status and commands.
+**Live deployment note (2026-12-05):** upload, Knowledge Base ingestion and a grounded answer
+with a citation were verified end to end on the deployed ECS app. New documents become
+searchable about 50 seconds after they show `READY`; a question in that window is refused.
+See the deployment guide's verification record for exact status and commands.
 
 ## 1. Cost plan (read first)
 

@@ -92,8 +92,9 @@ See `docs/REQUIREMENTS.md` for requirement IDs referenced below.
   `docs/DEPLOYMENT.md`, and a manual GitHub Actions ECS build/push/deploy workflow.
 - Result: 91 backend tests (98 %), 31 frontend unit tests, 8 Playwright e2e tests; images built
   and the stack smoke-tested locally. A restricted ECS deployment is live in `eu-north-1`.
-  UI/API routes and document ingestion were verified, but the live Bedrock test returned no
-  citations and a refusal, so grounded RAG is not yet validated. See `docs/DEPLOYMENT.md`.
+  UI/API routes, ingestion and a grounded answer were verified end to end on 2026-12-05. Known
+  gaps: vectors become searchable about 50 s after `READY`, and page citations are
+  chunk-level. See `docs/DEPLOYMENT.md`.
 
 ## Definition of Done (every phase)
 - Tests pass and new code has tests.
